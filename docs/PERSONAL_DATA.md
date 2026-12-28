@@ -1,37 +1,55 @@
-# Персональные данные: состав, передача, хранение
+# Personal data: collection, transfer, and storage
 
-Оператор: Производственный сельскохозяйственный кооператив «Оленевод» (ПСК «Оленевод»), ИНН 1103011461, ОГРН 1021100812017, 169905, Республика Коми, г. Воркута, ул. Оленьсовхозная, д. 8. Полные тексты для покупателей: [Политика в отношении обработки персональных данных](/privacy) и [Согласие на обработку персональных данных](/consent) — реквизиты подставляются из настроек (`/admin`), тексты лежат в `LEGAL_PAGES` ядра.
+Controller: Olenevod Agricultural Production Cooperative (ПСК «Оленевод»),
+TIN 1103011461, OGRN 1021100812017, 169905, Республика Коми, г. Воркута,
+ул. Оленьсовхозная, д. 8. Full customer-facing texts: [Personal data processing policy](/privacy)
+and [Consent to personal data processing](/consent). Legal details are inserted from
+settings (`/admin`); texts are stored in core's `LEGAL_PAGES`.
 
-## Какие данные собираются и где человек соглашается
+## Data collected and consent points
 
-| Канал | Данные | Где показывается согласие |
+| Channel | Data | Consent shown at |
 |---|---|---|
-| Сайт — чекаут | Имя, телефон `+7`, email (если указан), адрес доставки, комментарий, отметка о маркетинге | Блок «Передача и хранение персональных данных» + отдельный неотмеченный чекбокс согласия (152-ФЗ) и отдельный чекбокс оферты; маркетинг — третий, необязательный |
-| Сайт — HoReCa (`/horeca`) | Компания, ИНН, город, контактное лицо, телефон, email, объём/отрубы | Текст под кнопкой отправки со ссылками на политику и согласие |
-| Сайт — кабинет | Телефон для одноразового кода входа | Подпись под полем телефона в кабинете |
-| Сайт — лист ожидания | Телефон | Подпись под формой «Сообщить о появлении» |
-| Telegram-бот | Имя, телефон (кнопка `request_contact` или вручную), адрес, Telegram ID | Уведомление о согласии в `/start` и отдельный гейт «Соглашаюсь / Не соглашаюсь» перед оформлением заказа; без согласия оформление не продолжается |
+| Website — checkout | Name, `+7` phone, email (if provided), delivery address, comment, marketing opt-in | "Передача и хранение персональных данных" section and separately unchecked consent checkbox (152-FZ), separate offer checkbox, and third optional marketing checkbox |
+| Website — HoReCa (`/horeca`) | Company, TIN, city, contact person, phone, email, volume/cuts | Text beneath submit button with policy and consent links |
+| Website — account | Phone for one-time sign-in code | Caption beneath account phone input |
+| Website — waiting list | Phone | Caption below the "Сообщить о появлении" form |
+| Telegram bot | Name, phone (`request_contact` button or manual input), address, Telegram ID | Consent notice in `/start` plus separate "Соглашаюсь / Не соглашаюсь" gate before checkout; checkout does not proceed without consent |
 
-## Кому передаются данные (только для исполнения заказа)
+## Data recipients (only to fulfil an order)
 
-- Курьерским службам и пунктам выдачи — имя, телефон, адрес/город доставки.
-- Платёжному оператору ЮKassa — сумма заказа и реквизиты платежа (без адреса доставки).
-- Сервису DaData (только если задан `DADATA_API_KEY`) — введённый адрес для подсказок.
-- Telegram Bot API — номер телефона и сообщения внутри бота технически проходят инфраструктуру Telegram (это нужно иметь в виду: бот работает через серверы Telegram, а не только РФ).
+- Couriers and pickup points — name, phone, delivery address/city.
+- Payment provider YooKassa — order amount and payment details (not delivery address).
+- DaData service (only when `DADATA_API_KEY` is set) — address entered for autocomplete.
+- Telegram Bot API — phone number and messages within the bot technically pass through
+  Telegram infrastructure (note: the bot uses Telegram servers, not solely Russian infrastructure).
 
-Никакой продажи данных третьим лицам нет. Маркетинговые рассылки — только по отдельному согласию.
+Data is not sold to third parties. Marketing messages require separate consent.
 
-## Хранение и сроки
+## Storage and retention
 
-- Базы данных и серверы приложения — на территории Российской Федерации (прод-хостинг в РФ, см. `docs/DEPLOY.md`).
-- Данные заказов хранятся в течение сроков исполнения заказа, бухгалтерского и налогового учёта и исковой давности, затем удаляются или обезличиваются.
-- Одноразовые коды входа живут 10 минут и не используются повторно.
-- Cookie аналитики (Яндекс.Метрика и Google Analytics) подключаются **только после** принятия cookie-баннера («Принять всё»); до согласия работают только технически необходимые cookie, а счётчики даже не загружаются (нет preconnect и скриптов в странице). Идентификаторы называются полями «Яндекс.Метрика ID» и «Google Analytics ID» в `/admin` → Настройки → Магазин. Внешних CDN и шрифтов нет (шрифт self-hosted) — IP посетителя третьим сервисам не утекают, пока он сам не согласился на аналитику.
+- Databases and application servers are located within the Russian Federation
+  (production hosting is in Russia; see `docs/DEPLOY.md`).
+- Order data is retained for the duration of order fulfilment, accounting and tax
+  requirements, and applicable limitation periods; then deleted or anonymized.
+- One-time login codes remain valid for 10 minutes and cannot be reused.
+- Analytics cookies (Yandex Metrica and Google Analytics) are loaded **only after**
+  accepting the cookie banner ("Принять всё"). Before consent, only technically
+  necessary cookies are active and counters are not even loaded (no preconnect or
+  scripts in the page). IDs are named "Яндекс.Метрика ID" and "Google Analytics ID"
+  in `/admin` → Settings → Store. No external CDNs or fonts (the font is self-hosted);
+  visitor IP addresses are not exposed to third-party services until analytics consent is given.
 
-## Отзыв согласия и права субъекта
+## Withdrawal of consent and data subject rights
 
-Отозвать согласие, запросить данные, уточнить или удалить их можно в любой момент: адрес оператора, телефон и email указаны на странице `/privacy` и в подвале сайта. После отзыва данные удаляются или обезличиваются, если иное не требует закон (учётные документы по заказу хранятся в обезличенной/обязательной части).
+Consent can be withdrawn and data requested, corrected, or deleted at any time.
+The controller's address, phone, and email appear on the `/privacy` page and
+in the footer. After withdrawal, data is deleted or anonymized unless required
+otherwise by law (order-related accounting records retained in anonymized/mandatory form).
 
-## РКН
+## Roskomnadzor
 
-Перед публичным запуском оператор подаёт уведомление о намерении обрабатывать персональные данные в Роскомнадзор: https://pd.rkn.gov.ru — в админке есть постоянный баннер-напоминание. Юридические тексты `/privacy` и `/consent` — шаблоны: перед публикацией необходима проверка юристом.
+Before public launch, the controller submits a notification of intent to process
+personal data to Roskomnadzor at https://pd.rkn.gov.ru — a persistent reminder
+banner is displayed in the admin panel. The legal texts at `/privacy` and
+`/consent` are templates and must be reviewed by a lawyer before publishing.

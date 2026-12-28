@@ -1,49 +1,53 @@
-# Telegram-бот
+# Telegram bot
 
-Покупки, вход на сайт и работа персонала — из Telegram. Реализация:
-`apps/bot/src/handlers.ts` (вся логика поверх `@venison/core`),
-`apps/bot/src/index.ts` (grammY: polling или webhook).
+Shopping, website sign-in, and staff operations are available from Telegram.
+Implementation: `apps/bot/src/handlers.ts` (all logic on top of `@venison/core`),
+`apps/bot/src/index.ts` (grammY: polling or webhook).
 
-## Запуск
+## Run
 
 ```bash
-# .env: TELEGRAM_BOT_TOKEN=..., при желании TELEGRAM_ADMIN_CHAT_ID=..., BOT_ADMIN_IDS=123,456
+# .env: TELEGRAM_BOT_TOKEN=..., optionally TELEGRAM_ADMIN_CHAT_ID=..., BOT_ADMIN_IDS=123,456
 npm run dev:bot
 ```
 
-Без токена бот печатает предупреждение о демо-режиме и завершается —
-вся логика при этом покрыта тестами с фейковым транспортом Bot API
-(`apps/bot/tests/bot.test.ts`: старт, каталог, корзина, оформление, оплата,
-устаревшие кнопки, идемпотентность). В Docker бот также поднимается и без
-токена (выход 0, демо-сообщение в логе).
+Without a token, the bot logs a demo-mode warning and exits. All logic
+is covered by tests with a simulated Bot API transport
+(`apps/bot/tests/bot.test.ts`: start, catalog, basket, checkout, payment,
+stale buttons, idempotency). In Docker the bot also starts without a token
+(exit 0, demo message in logs).
 
-Режимы: polling по умолчанию; webhook — `BOT_MODE=webhook` +
-`BOT_WEBHOOK_SECRET` (порт `BOT_WEBHOOK_PORT`, проверка секретного токена
-grammY). Дополнительно: троттлинг 5 обновлений/сек на пользователя,
-дедупликация повторных нажатий с TTL 8 с (навигационные кнопки снова
-работают после паузы; `pay:` идемпотентен), graceful shutdown по SIGINT/SIGTERM,
-устаревшие кнопки отвечают «Откройте /start заново» и не роняют процесс.
+Modes: polling by default; webhook — `BOT_MODE=webhook` + `BOT_WEBHOOK_SECRET`
+(port `BOT_WEBHOOK_PORT`, grammY secret token validation). Additional features:
+throttling at 5 updates/sec per user, deduplication of repeated taps with an
+8-second TTL (navigation buttons work again after a pause; `pay:` is idempotent),
+graceful shutdown on SIGINT/SIGTERM, and stale buttons respond with
+"Откройте /start заново" without crashing the process.
 
-## Сценарии покупателя
+## Customer flows
 
-- `/start` — меню; `/start login_<token>` — подтверждение входа на сайт.
-- Каталог по категориям → товар (КБЖУ, варианты) → в корзину / лист ожидания.
-- Корзина → оформление: имя → телефон `+7` → регион → адрес → заказ;
-  кнопка «Оплатить (демо)» подтверждает оплату и коммитит резерв.
-- «Мои заказы» — статусы, оплата, повтор заказа в корзину.
-- Свободный текст вне оформления — relay менеджеру (если задан админ-чат).
+- `/start` — menu; `/start login_<token>` — confirm website sign-in.
+- Browse catalog categories → product (nutrition information, variants) → add to basket / waiting list.
+- Basket → checkout: name → `+7` phone → region → address → order;
+  "Оплатить (демо)" (Pay in demo mode) confirms payment and commits the reservation.
+- "Мои заказы" (My orders) — statuses, payment, and reordering into the basket.
+- Free text outside checkout is relayed to the manager (if an admin chat is configured).
 
-## Персонал (`BOT_ADMIN_IDS`)
+## Staff (`BOT_ADMIN_IDS`)
 
-- `/id` — бот присылает ваш Telegram ID (для `TELEGRAM_ADMIN_CHAT_ID` и `BOT_ADMIN_IDS`).
-- `/orders` — активные заказы кнопками; нажатие двигает статус по автомату.
-- `/stock` — остатки ≤ 3; `/today` — заказы за сегодня.
-- `/post` — создать пост в канале (`TELEGRAM_CHANNEL`, по умолчанию `@olenevod_shop`): текст с сохранением форматирования (жирный/курсив/ссылки/цитаты преобразуются из сущностей Telegram), фото необязательно (можно одним сообщением фото+подпись), кнопки-ссылки необязательно (строки «Текст | https://…», до 3), предпросмотр, публикация кнопкой. Отмена: `/cancel`. Черновик живёт только в памяти процесса бота.
-- Уведомления о новых заказах и оплатах приходят в `TELEGRAM_ADMIN_CHAT_ID`.
+- `/id` — bot sends your Telegram ID (for `TELEGRAM_ADMIN_CHAT_ID` and `BOT_ADMIN_IDS`).
+- `/orders` — active orders with buttons; tapping advances status according to the state machine.
+- `/stock` — stock ≤ 3; `/today` — today's orders.
+- `/post` — compose a channel post (`TELEGRAM_CHANNEL`, default `@olenevod_shop`):
+  text preserves formatting (bold/italic/links/quotes converted from Telegram entities),
+  optional photo (a single message with photo and caption is supported), optional link buttons
+  (up to three "Текст | https://…" lines), preview, then publish with a button. Cancel via `/cancel`.
+  Drafts live only in bot process memory.
+- New order and payment notifications are sent to `TELEGRAM_ADMIN_CHAT_ID`.
 
-## Deep-link входа с сайта
+## Sign-in deep link from the website
 
-Кабинет на сайте создаёт одноразовый код и ссылку
-`t.me/<bot>?start=login_<token>`. Бот подтверждает код один раз; повторный
-нажатие получает «Код входа недействителен». Dev-подтверждение без Telegram
-доступно только при `DEV_CONFIRM_ENABLED=true` (локально).
+The account area creates a one-time code and a link
+`t.me/<bot>?start=login_<token>`. The bot confirms the code once; tapping again returns
+"Код входа недействителен" (Invalid sign-in code). Development confirmation
+without Telegram is available only when `DEV_CONFIRM_ENABLED=true` (locally).

@@ -1,12 +1,11 @@
-# Промпт для генерации логотипа «Оленевод» (Olenevod)
+# Logo generation prompt — Olenevod (Оленевод)
 
-Готовые промпты для нейросетей (DALL-E / Midjourney / Ideogram / Kandinsky и др.).
-Основной вариант — английский (генераторы понимают его точнее), ниже русский дубль,
-два запасных стилевых направления и негативный промпт. Текущий векторный знак
-проекта лежит в `apps/web/public/logo.svg` — его можно прикрепить как референс
-(референс: только композиция и характер знака).
+Ready-to-use prompts for image models (DALL-E / Midjourney / Ideogram / Kandinsky, etc.).
+The primary version is in English; a localized Russian variant, two alternate directions,
+and the negative prompt follow. The current project vector mark is at `apps/web/public/logo.svg`,
+which can be attached as a reference for composition and mark style only.
 
-## Основной промпт (EN, копировать целиком)
+## Primary prompt (EN, copy in full)
 
 ```
 Create a premium minimalist logo for "ОЛЕНЕВОД" (OLENEVOD), a reindeer-herding
@@ -47,7 +46,7 @@ mark), and reversed on warm off-white #FBFBF9 background (near-black mark).
 Flat vector logo presentation, no mockup scene, no packaging photo.
 ```
 
-## Негативный промпт (добавлять всегда)
+## Negative prompt (always include)
 
 ```
 no photography, no photorealism, no 3d render, no mockup, no packaging shot,
@@ -59,7 +58,7 @@ gibberish letters, no distorted Cyrillic text, no watermark, no random small
 text, no stars-and-stripes heraldry, no gold luxury clichés
 ```
 
-## Русский вариант (для Kandinsky / Шедеврум и др.)
+## Russian variant (for Kandinsky / Шедеврум and others)
 
 ```
 Премиальный минималистичный логотип для «ОЛЕНЕВОД» — сельскохозяйственного
@@ -80,7 +79,7 @@ text, no stars-and-stripes heraldry, no gold luxury clichés
 на тёмном фоне и на светлом.
 ```
 
-## Запасное направление B — эмблема-печать кооператива
+## Alternate direction B — cooperative seal emblem
 
 ```
 Circular badge / seal logo for the same cooperative: round emblem like a
@@ -92,7 +91,7 @@ text). Flat vector, one color near-black on off-white, burgundy accent only
 on the sun disc. Timeless cooperative-trust feel, no gradients, no photo.
 ```
 
-## Запасное направление C — монограмма «О»
+## Alternate direction C — the Cyrillic "О" monogram
 
 ```
 Minimal monogram logo: the letter «О» (Cyrillic O) drawn as a perfect ring,
@@ -102,9 +101,9 @@ near-black #0B0B0C on warm off-white #FBFBF9, single burgundy accent
 #9B2D3A, ultra clean, premium, lots of negative space, works at favicon size.
 ```
 
-## После генерации (важно)
+## After generation (important)
 
-1. Проверьте кириллицу по буквам: О-Л-Е-Н-Е-В-О-Д. Любая деформация — знак без текста лучше.
-2. Векторизуйте выбранный вариант (Vectorizer.ai / Inkscape / Illustrator) и сохраните SVG — растровый JPG логотипом не является.
-3. Проверьте знак в размере 16×16, 32×32 и на тёмном/светлом фоне.
-4. Файлы кладутся в `apps/web/public/` (замена `favicon.svg`, `logo.svg`, `icon-*.png`, `og.jpg` пересобирается `node scripts/generate-brand.mjs`), знак в коде — `apps/web/components/Brandmark.tsx`.
+1. Check each Cyrillic character: О-Л-Е-Н-Е-В-О-Д. If letters are distorted, prefer the emblem without text.
+2. Vectorize the chosen version (Vectorizer.ai / Inkscape / Illustrator) and save as SVG; a raster JPG is not a vector logo.
+3. Check the mark at 16×16, 32×32, and on dark/light backgrounds.
+4. Place files in `apps/web/public/` (replace `favicon.svg`, `logo.svg`, `icon-*.png`; regenerate `og.jpg` with `node scripts/generate-brand.mjs`). The code mark is in `apps/web/components/Brandmark.tsx`.

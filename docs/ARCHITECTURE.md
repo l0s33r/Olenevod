@@ -1,69 +1,68 @@
-# Архитектура
+# Architecture
 
-## Монорепозиторий (npm workspaces)
+## Monorepo (npm workspaces)
 
-| Пакет | Роль |
+| Package | Role |
 |---|---|
-| `apps/web` | Next.js: витрина, кабинет, `/admin`, API-роуты |
-| `apps/bot` | Telegram-бот на grammY (polling в dev, webhook в проде) |
-| `apps/worker` | node-cron: резервы, низкие остатки, «снова в наличии» |
-| `packages/core` | Единое ядро: каталог, цены, промокоды, резерв, автомат статусов, провайдеры доставки/оплаты, уведомления |
-| `packages/db` | Prisma-схема PostgreSQL, сид, атомарный резерв на SQL |
+| `apps/web` | Next.js: storefront, account page, `/admin`, API routes |
+| `apps/bot` | grammY Telegram bot (polling in dev, webhook in production) |
+| `apps/worker` | node-cron: reservations, low stock, back-in-stock alerts |
+| `packages/core` | Shared core: catalog, pricing, promo codes, reservations, status machine, delivery/payment providers, notifications |
+| `packages/db` | Prisma PostgreSQL schema, seed, atomic stock reservation via SQL |
 
-## Ядро и хранилище
+## Core and storage
 
-`Store` в `packages/core` реализует все правила поверх интерфейса данных.
-Две реализации контракта резерва:
+`Store` in `packages/core` implements all rules on top of the data interface.
+There are two implementations of the stock reservation contract:
 
-1. **Демо (zero-key, без БД)** — in-memory `Store` с сидом из
-   `seed-data.ts` (21 товар). Резерв — синхронная условная операция
-   «проверить `onHand - reserved >= qty` и увеличить `reserved`»,
-   сериализованная по вариантам; все строки заказа резервируются целиком
-   или не резервируется ни одна.
-2. **Продакшен (Postgres)** — `reserveStockAtomic` в `packages/db`:
-   один транзакционный условный `UPDATE ... WHERE "onHand" - reserved >= qty`
-   на строку плюс запись в `StockMovement`. Семантика идентична демо.
+1. **Demo (zero-key, no DB)** — in-memory `Store` seeded from
+   `seed-data.ts` (21 products). Reservation is a synchronous conditional operation:
+   check `onHand - reserved >= qty` and increment `reserved`, serialized by variant;
+   either every order line is reserved or none are.
+2. **Production (Postgres)** — `reserveStockAtomic` in `packages/db`:
+   one transactional conditional `UPDATE ... WHERE "onHand" - reserved >= qty`
+   per row plus a `StockMovement` record. Semantics match demo mode.
 
-Переключение — по `DATABASE_URL`: без базы сайт и бот работают на демо-хранилище,
-с базой применяется Prisma-схема из `packages/db/prisma/schema.prisma`
-(модели `Product/Variant/StockMovement/Order/OrderEvent/PromoCode/
+Selection is based on `DATABASE_URL`: without a database, the website and bot use
+the demo store; with a database, the Prisma schema from `packages/db/prisma/schema.prisma`
+applies (models `Product/Variant/StockMovement/Order/OrderEvent/PromoCode/
 DeliveryZone/StaffUser/...`).
 
-## Жизненный цикл заказа
+## Order lifecycle
 
 `NEW → AWAITING_PAYMENT → PAID → PACKING → SHIPPED → DELIVERED`
-(+ `CANCELLED`, `REFUNDED` по автомату в `state-machine.ts`).
-Создание заказа резервирует товар (TTL из настроек, по умолчанию 30 мин).
-Оплата или подтверждение COD коммитит резерв (`onHand` и `reserved` уменьшаются,
-движение `SALE`). Воркер освобождает просроченные резервы и отменяет
-неоплаченные заказы. Каждое действие пишется в `OrderEvent`.
+(plus `CANCELLED` and `REFUNDED` according to the state machine in `state-machine.ts`).
+Creating an order reserves stock (TTL from settings, 30 minutes by default).
+Payment or COD confirmation commits the reservation (`onHand` and `reserved`
+are decremented, generating a `SALE` movement). The worker releases expired
+reservations and cancels unpaid orders. Each action is logged in `OrderEvent`.
 
-## Провайдеры (все — с fallback)
+## Providers (all with fallback)
 
-- Доставка: `zones` (тарифы по зонам из настроек), `pickup`, `cdek`
-  (реальный API при заданных `CDEK_*`, иначе зоны).
-- Оплата: `demo`, `cod`, `invoice`, `yookassa` (реальный API при
-  `YOOKASSA_*`, иначе демо; webhook подтверждает заказ и коммитит резерв).
-- Адреса: DaData-подсказки при `DADATA_API_KEY`, иначе ручной ввод / пустой ответ.
-- Уведомления: Telegram Bot API при токене, иначе демо-лог; SMTP-аналогично
-  помечается как демо при пустом `SMTP_HOST`.
+- Delivery: `zones` (zone-based rates from settings), `pickup`, `cdek`
+  (real API with configured `CDEK_*`, otherwise zones).
+- Payment: `demo`, `cod`, `invoice`, `yookassa` (real API with
+  `YOOKASSA_*`, otherwise demo; webhook confirms order and commits reservation).
+- Addresses: DaData suggestions with `DADATA_API_KEY`, otherwise manual input / empty response.
+- Notifications: Telegram Bot API with a token, otherwise demo log; SMTP similarly
+  marked as demo when `SMTP_HOST` is empty.
 
-## Безопасность
+## Security
 
-- Пароли персонала: Argon2id для новых паролей; сид-аккаунты демо — scrypt
-  из ядра (верификатор принимает оба формата). Сессия — `httpOnly`-cookie,
-  `SameSite=Lax`, CSRF-токен в отдельной cookie обязателен для всех
-  не-GET админских запросов, rate-limit на логин и оформление.
-- Валидация входных данных — zod на всех API; заголовки CSP/X-Frame-Options/
-  nosniff в `next.config.ts`; SQL — только параметризованные запросы Prisma.
-- Роли: `OWNER` (настройки, сотрудники, промокоды) и `MANAGER` (заказы, склад, каталог).
+- Staff passwords: Argon2id for new passwords; demo seed accounts use scrypt
+  from core (the verifier accepts both formats). Session uses an `httpOnly` cookie,
+  `SameSite=Lax`; a CSRF token in a separate cookie is required for all non-GET
+  admin requests; login and checkout are rate-limited.
+- Input validation: zod in all APIs; CSP/X-Frame-Options/nosniff headers in
+  `next.config.ts`; all SQL uses parameterized Prisma queries.
+- Roles: `OWNER` (settings, staff, promo codes) and `MANAGER` (orders, inventory, catalog).
 
-## Фронтенд
+## Frontend
 
-Дизайн-токены строго из AGENTS.md §4 (палитра `#FBFBF9/#0B0B0C/#9B2D3A`,
-контейнер 1200px, хедер 52px, пилюльные кнопки, цели касания ≥44px,
-только `transform/opacity`-анимации с уважением к `prefers-reduced-motion`).
-Иконки — только lucide-react, эмодзи в UI нет. Шрифт — self-hosted
-`@fontsource-variable/inter`. Клиентские компоненты импортируют ядро только
-через подпути `@venison/core/pricing|seed-data|state-machine|types` —
-серверные модули с `node:crypto` в клиентский бандл не попадают.
+Design tokens follow AGENTS.md §4 strictly (palette `#FBFBF9/#0B0B0C/#9B2D3A`,
+1200 px container, 52 px header, pill buttons, ≥44 px touch targets, only
+`transform/opacity` animations respecting `prefers-reduced-motion`).
+Icons use lucide-react only, no emoji in the UI. The font is self-hosted
+`@fontsource-variable/inter`. Client components import core only via
+`@venison/core/pricing|seed-data|state-machine|types` subpaths, keeping server
+modules containing `node:crypto` out of the client bundle.

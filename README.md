@@ -1,44 +1,44 @@
-![Оленевод — оленина из Воркуты](docs/banner.png)
+![Olenevod — venison from Vorkuta](docs/banner.png)
 
-# ПСК «Оленевод» — магазин оленины (сайт + Telegram-бот)
+# Olenevod Agricultural Production Cooperative — venison shop (website + Telegram bot)
 
-Официальная витрина производственного сельскохозяйственного кооператива «Оленевод» (Воркута): ИНН 1103011461, ОГРН 1021100812017.
+The official storefront of the Olenevod agricultural production cooperative (Vorkuta): TIN 1103011461, OGRN 1021100812017.
 
 ![Next.js](https://img.shields.io/badge/Next.js-15.5-black) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Telegram](https://img.shields.io/badge/Telegram-grammY-2AABEE) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-336791) ![License](https://img.shields.io/badge/License-Proprietary-red)
 
-> **ВНИМАНИЕ — публичный, но проприетарный код.** Репозиторий открыт для просмотра, аудита и найма, но **не является open source**: все права защищены. Использование, копирование, модификация, распространение, развертывание в коммерческих целях, создание производных продуктов и перепродажа кода или сервиса на его основе без письменного разрешения ПСК «Оленевод» запрещены. Подробно — в [LICENSE](LICENSE). Название «Оленевод», логотип и фирменный стиль являются товарными знаками кооператива. Форки разрешены только для изучения кода; публичные форки не должны представляться официальными магазинами кооператива.
+> **NOTICE — public but proprietary code.** The repository is open for inspection, auditing, and recruitment, but **is not open source**: all rights reserved. Use, copying, modification, distribution, commercial deployment, creation of derivative products, and resale of the code or services based on it without written permission from the Olenevod cooperative are prohibited. See [LICENSE](LICENSE) for details. The Olenevod name, logo, and branding are trademarks of the cooperative. Forks are permitted only for studying the code; public forks must not represent themselves as official cooperative stores.
 
-Интернет-магазин оленины с доставкой по России: замороженное мясо в термобоксах,
-деликатесы, подарочные наборы. Один и тот же каталог, корзина и заказы работают
-на сайте, в Telegram-боте и в админке — через общее ядро `packages/core`.
+An online venison store delivering across Russia: frozen meat in insulated boxes,
+delicacies, and gift sets. The website, Telegram bot, and admin panel share
+the same catalog, basket, and orders via the common `packages/core` package.
 
-**Демо-режим работает без единого ключа:** ЮKassa, СДЭК, DaData, SMTP и
-Telegram отключаются корректно, если ключи не заданы, — магазин, корзина,
-оформление и демо-оплата продолжают работать локально.
+**Demo mode requires no keys:** YooKassa, CDEK, DaData, SMTP, and Telegram
+gracefully disable when their keys are not configured; the shop, basket,
+checkout, and demo payment continue to work locally.
 
-**Купить оленину:** в магазине — [olenevod.ru](https://olenevod.ru), в Telegram-боте — [@olenevod_shop_bot](https://t.me/olenevod_shop_bot). Канал кооператива: [@olenevod_shop](https://t.me/olenevod_shop), сообщество ВКонтакте — `vk.com/public98396481`.
+**Shop for venison:** website — [olenevod.ru](https://olenevod.ru), Telegram bot — [@olenevod_shop_bot](https://t.me/olenevod_shop_bot). Cooperative channel: [@olenevod_shop](https://t.me/olenevod_shop), VK community — `vk.com/public98396481`.
 
-**Пилотный запуск:** режимом `LOCAL_PILOT=true` продажи ограничиваются Воркутой (самовывоз и городской курьер, оплата при получении, демо-оплата заблокирована на сервере); web, бот и воркер на одном хосте делят общий снимок состояния через `DATA_FILE` (refresh-if-newer, общий volume в compose). Полный чек-лист перед публичным запуском по России — в [docs/DEPLOY.md](docs/DEPLOY.md).
+**Pilot launch:** `LOCAL_PILOT=true` restricts sales to Vorkuta (pickup and local courier delivery, payment on receipt, with demo payment disabled server-side). The web app, bot, and worker on a single host share a state snapshot via `DATA_FILE` (refresh-if-newer, shared volume in Compose). The full pre-launch checklist for shipping nationwide is in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Быстрый старт
+## Quick start
 
 ```bash
-cp .env.example .env        # значения по умолчанию подходят для локального демо
+cp .env.example .env        # defaults are suitable for a local demo
 npm install
 npm run build -w @venison/core
-npm run dev                 # сайт: http://localhost:3000
+npm run dev                 # website: http://localhost:3000
 ```
 
-Демо-доступ в админку (`/admin`):
+Demo credentials for the admin panel (`/admin`):
 
-| Роль | Email | Пароль |
+| Role | Email | Password |
 |---|---|---|
 | OWNER | `owner@olenevod.local` | `change-me-please-123` |
 | MANAGER | `manager@olenevod.local` | `manager-change-me-123` |
 
-> В продакшене обязательно смените пароли (переменные `ADMIN_PASSWORD` и
-> `SESSION_SECRET` в `.env`). Админка покажет предупреждение, пока стоят
-> значения по умолчанию.
+> Change the passwords in production (`ADMIN_PASSWORD` and
+> `SESSION_SECRET` variables in `.env`). The admin panel displays a warning
+> as long as the default values are in use.
 
 Docker (Postgres + web + bot + worker):
 
@@ -48,86 +48,72 @@ docker compose up -d --build
 curl http://localhost:3000/api/health
 ```
 
-## Что внутри
+## What's inside
 
 ```mermaid
 flowchart LR
-  Web["apps/web<br/>Next.js — витрина и /admin"] --> Core["packages/core<br/>каталог, цены, резерв, заказы"]
+  Web["apps/web<br/>Next.js — storefront and /admin"] --> Core["packages/core<br/>catalog, prices, reservations, orders"]
   Bot["apps/bot<br/>grammY"] --> Core
   Worker["apps/worker<br/>node-cron"] --> Core
   Core --> DB["packages/db<br/>Prisma + PostgreSQL"]
-  Core --> Demo["Демо-хранилище<br/>(без БД, zero-key)"]
-  Core --> Ext["ЮKassa / СДЭК / DaData<br/>(по ключам, с fallback)"]
+  Core --> Demo["Demo store<br/>(no database, zero-key)"]
+  Core --> Ext["YooKassa / CDEK / DaData<br/>(keys, with fallback)"]
 ```
 
-- **Витрина**: главная со сторителлингом «От тундры до вашей кухни», выбор города в шапке (167 городов), каталог с
-  фильтрами и поиском, карточки товаров с КБЖУ, корзина (панель + страница),
-  оформление с валидацией телефона `+7`, промокодами и расчётом доставки/ETA,
-  отслеживание заказа по секретной ссылке, кабинет с входом по коду из Telegram.
-- **Склад и заказы**: атомарный резерв при создании заказа (TTL 30 минут),
-  подтверждение при оплате, освобождение воркером по TTL, журнал движений
-  (`RECEIPT/SALE/RESERVE/RELEASE/WRITE_OFF/ADJUSTMENT/RETURN`) и событий заказа.
-  Конкурентный тест: 50 параллельных оформлений на 10 шт. — ровно 10 успехов.
-- **Админка `/admin`**: заказы со сменой статусов и трек-номером, упаковочный
-  лист для печати, быстрые операции склада (+1/−1, приход, списание,
-  инвентаризация, CSV импорт/экспорт), каталог и КБЖУ, загрузка фото (WebP),
-  промокоды, настройки магазина и реквизиты, роли сотрудников, аудит.
-- **География и доставка**: встроенный справочник 167 городов России, выбор города в шапке, калькулятор термодоставки (термобокс −18 °C по весу и сроку транзита), мультиточки самовывоза, отдельные страницы доставки по городам.
-- **HoReCa**: оптовые тарифы от 15 кг (−12/−18/−25%), форма заявки с проверкой ИНН, мгновенный счёт, `Меркурий`, УПД.
-- **Аналитика по закону**: Яндекс.Метрика и Google Analytics загружаются только после явного согласия в cookie-баннере (ID задаются в `/admin`), до согласия — ноль аналитических запросов.
-- **Живые фото**: свободные фотографии позиций (Wikimedia Commons/Pexels, атрибуция в `apps/web/public/demo/ATTRIBUTION.md`) на сайте и фото-карточки в боте.
-- **Telegram-бот**: каталог с фото, варианты, корзина, оформление, демо-оплата,
-  заказы и повтор, лист ожидания, вход на сайт по deep-link `login_<token>`;
-  для персонала — `/orders`, `/stock`, `/today`, кнопки смены статуса и
-  `/post` — создание поста в канал @olenevod_shop с сохранением форматирования
-  текста, необязательными фото и кнопками-ссылками (предпросмотр перед публикацией).
-- **Воркер**: истёкшие резервы — каждую минуту, низкие остатки с дедупликацией —
-  каждые 15 минут, уведомления «снова в наличии» — каждые 5 минут.
+- **Storefront:** a homepage telling the story "From tundra to your kitchen", a city selector in the header (167 cities), a catalog with filters and search, product cards with nutritional information, a basket (panel + page), checkout with `+7` phone validation, promo codes, delivery and ETA calculation, order tracking via a secret link, and an account area with Telegram-code sign-in.
+- **Inventory and orders:** atomic stock reservation upon order creation (30-minute TTL), confirmation on payment, worker-driven TTL expiry, stock movement log (`RECEIPT/SALE/RESERVE/RELEASE/WRITE_OFF/ADJUSTMENT/RETURN`) and order events. Concurrency test: 50 simultaneous checkouts for 10 units — exactly 10 succeed.
+- **Admin panel `/admin`:** orders with status changes and tracking numbers, printable packing slips, quick inventory adjustments (+1/−1, receipt, write-off, stocktake, CSV import/export), catalog and nutritional information, photo uploads (WebP), promo codes, shop settings and legal details, staff roles, and auditing.
+- **Geography and delivery:** built-in directory of 167 Russian cities, city selector in the header, cold-chain delivery calculator (−18 °C thermal box based on weight and transit time), multiple pickup points, and city-specific delivery pages.
+- **HoReCa:** wholesale rates starting at 15 kg (−12/−18/−25%), inquiry form with TIN validation, instant invoice, Mercury veterinary certification system and universal transfer documents.
+- **Consent-based analytics:** Yandex Metrica and Google Analytics load only after explicit consent in the cookie banner (IDs are configured in `/admin`); before consent, there are zero analytics requests.
+- **Product photos:** freely licensed photos (Wikimedia Commons/Pexels, attribution in `apps/web/public/demo/ATTRIBUTION.md`) on the site and photo cards in the bot.
+- **Telegram bot:** catalog with photos, variants, basket, checkout, demo payment, orders and reordering, waiting list, site sign-in via the `login_<token>` deep link; for staff — `/orders`, `/stock`, `/today`, status-change buttons, and `/post` for composing posts in @olenevod_shop with preserved formatting, optional photos and link buttons (preview before publishing).
+- **Worker:** expired reservations every minute, deduplicated low-stock alerts every 15 minutes, back-in-stock notifications every 5 minutes.
 
-## Команды
+## Commands
 
-| Команда | Что делает |
+| Command | Purpose |
 |---|---|
-| `npm run dev` | сайт в разработке |
-| `npm run dev:bot` / `dev:worker` | бот / воркер |
-| `npm run lint` | ESLint по вебу |
-| `npm run typecheck` | TypeScript по всем воркспейсам |
-| `npm test` | unit-тесты ядра, бота и воркера (Vitest) |
-| `npm run build` | сборка core → bot → worker → web |
-| `npm run e2e` | Playwright: покупки, кабинет, админка, адаптив 320–1920 |
-| `npm run screenshots` | скриншоты витрины в `docs/screenshots` |
-| `make docker-up` | Docker Compose целиком |
+| `npm run dev` | website in development |
+| `npm run dev:bot` / `dev:worker` | bot / worker |
+| `npm run lint` | ESLint for the web app |
+| `npm run typecheck` | TypeScript across all workspaces |
+| `npm test` | unit tests for core, bot, and worker (Vitest) |
+| `npm run build` | build core → bot → worker → web |
+| `npm run e2e` | Playwright: shopping, account, admin panel, responsive layout 320–1920 |
+| `npm run screenshots` | storefront screenshots in `docs/screenshots` |
+| `make docker-up` | full Docker Compose stack |
 
-## Скриншоты
+## Screenshots
 
-| Десктоп 1280 | Десктоп 1280 |
+| Desktop 1280 | Desktop 1280 |
 |---|---|
-| ![Главная](docs/screenshots/home-desktop-1280.png) | ![Каталог](docs/screenshots/catalog-desktop-1280.png) |
-| ![Карточка товара](docs/screenshots/product-desktop-1280.png) | ![Корзина](docs/screenshots/cart-desktop-1280.png) |
+| ![Homepage](docs/screenshots/home-desktop-1280.png) | ![Catalog](docs/screenshots/catalog-desktop-1280.png) |
+| ![Product page](docs/screenshots/product-desktop-1280.png) | ![Basket](docs/screenshots/cart-desktop-1280.png) |
 
-| Мобильная 375 | Мобильная 375 |
+| Mobile 375 | Mobile 375 |
 |---|---|
-| ![Главная мобильная](docs/screenshots/home-mobile-375.png) | ![Карточка товара мобильная](docs/screenshots/product-mobile-375.png) |
+| ![Mobile homepage](docs/screenshots/home-mobile-375.png) | ![Mobile product page](docs/screenshots/product-mobile-375.png) |
 
-Скриншоты генерируются из собранного приложения: `npm run screenshots`.
+Screenshots are generated from the built application using `npm run screenshots`.
 
-## Документация
+## Documentation
 
-- [Архитектура](docs/ARCHITECTURE.md)
-- [Персональные данные: передача и хранение](docs/PERSONAL_DATA.md)
-- [Развёртывание](docs/DEPLOY.md)
-- [Гид по админке](docs/ADMIN_GUIDE.md)
-- [Telegram-бот](docs/BOT.md) · [Оформление Telegram-канала: посты и скрипт публикации](docs/telegram/POSTS.md)
-- [Замена данных владельца](docs/CUSTOMIZATION.md)
-- [Решения](docs/DECISIONS.md) · [Прогресс и проверки](docs/PROGRESS.md) · [Публикация](docs/PUBLISH.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Personal data: transfer and storage](docs/PERSONAL_DATA.md)
+- [Deployment](docs/DEPLOY.md)
+- [Admin panel guide](docs/ADMIN_GUIDE.md)
+- [Telegram bot](docs/BOT.md) · [Telegram channel: posts and publishing script](docs/telegram/POSTS.md)
+- [Customizing owner details](docs/CUSTOMIZATION.md)
+- [Design decisions](docs/DECISIONS.md) · [Progress and checks](docs/PROGRESS.md) · [Publishing](docs/PUBLISH.md)
 
-## Стек
+## Stack
 
 Next.js 15 (App Router, TypeScript strict) · Tailwind CSS · motion ·
 grammY · node-cron · Prisma + PostgreSQL · zod · react-hook-form ·
-lucide-react · sharp · Vitest · Playwright. Шрифт Inter Variable (Cyrillic)
-самостоятельно, без внешних CDN.
+lucide-react · sharp · Vitest · Playwright. Inter Variable font (Cyrillic)
+is self-hosted without external CDNs.
 
-## Лицензия и защита
+## License and protection
 
-**Proprietary / All rights reserved © 2026 ПСК «Оленевод».** Публичная видимость репозитория не даёт прав на использование кода. Запросы на коммерческое использование, внедрение и партнёрства — через контакты кооператива на сайте. Сообщения об уязвимостях — по [SECURITY.md](SECURITY.md), пожалуйста, не публикуйте эксплойты в открытых issue.
+**Proprietary / All rights reserved © 2026 Olenevod Agricultural Production Cooperative.** Public repository visibility does not grant rights to use the code. Commercial use, deployment, and partnership inquiries should go through the cooperative's contact details on the website. Report vulnerabilities according to [SECURITY.md](SECURITY.md); please do not publish exploits in public issues.

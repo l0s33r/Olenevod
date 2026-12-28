@@ -9,7 +9,7 @@ Do NOT stop after a partial milestone and ask "should I continue?". Keep executi
 - **Loop guard:** If the same test, build, or lint error fails 3 times in a row with the same root cause, stop patching blindly—inspect the actual error log/stack trace, simplify or isolate the failing unit, and re-verify.
 - **Zero-key demo mode first:** Every external service (YooKassa, CDEK, DaData, SMTP, Telegram Bot API) must work out of the box in local/demo mode with zero API keys required. Real providers activate via `.env` with graceful fallback when keys are missing or upstream fails.
 - **Pin & verify dependencies:** Before adding a package, check `npm view <pkg> version time` (or lockfile/registry), pin exact versions, commit the lockfile, and avoid packages published less than 14 days ago.
-- **Language rule:** All user-facing UI, bot messages, and owner docs (`README.md`, `docs/ADMIN_GUIDE.md`, `docs/BOT.md`, `docs/DEPLOY.md`, `docs/CUSTOMIZATION.md`) are in **Russian**. Code, comments, types, and git commits (Conventional Commits) are in **English**.
+- **Language rule:** All user-facing UI and bot messages remain in **Russian**. Repository documentation, code, comments, types, and git commits (Conventional Commits) are in **English**. Preserve original localized strings, legal names, and examples where required for the product.
 
 ## 1. Product & Domain
 - Online store selling venison (reindeer/deer meat) across Russia with frozen/chilled cold-chain delivery.

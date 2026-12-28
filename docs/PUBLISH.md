@@ -1,12 +1,15 @@
-# Публикация на GitHub
+# Publishing on GitHub
 
-Репозиторий создан и запушен 2026-12-14 от аккаунта владельца:
+The repository was created and pushed on 2026-12-14 from the owner's account.
+Its current address is:
 
-- **https://github.com/devilnevecry/Olenevod** (публичный, ветка `main`)
+- **https://github.com/l0s33r/Olenevod** (public, `main` branch)
 
-Код распространяется по проприетарной лицензии `LICENSE` (all rights reserved): публичная видимость — только для просмотра и аудита, коммерческое использование без письменного разрешения ПСК «Оленевод» запрещено.
+The code is distributed under the proprietary `LICENSE` (all rights reserved):
+public visibility is for inspection and auditing only; commercial use without
+written permission from the Olenevod cooperative is prohibited.
 
-Повторная публикация / обновление:
+To publish again / update:
 
 ```bash
 git status
@@ -15,10 +18,11 @@ git push origin main
 gh repo view --json url,visibility,nameWithOwner
 ```
 
-Проверка перед пушем:
+Checks before pushing:
 
 ```bash
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-В репозиторий не должны попадать: `.env` (в `.gitignore` и `.dockerignore`), `node_modules`, `.next`, `dist`, `test-results`. Перед каждым пушем — быстрый скан секретов по дереву.
+Do not commit `.env` (in `.gitignore` and `.dockerignore`), `node_modules`,
+`.next`, `dist`, or `test-results`. Before each push, perform a quick secret scan of the tree.

@@ -1,49 +1,72 @@
-# Решения проектирования
+# Design decisions
 
-1. **Zero-key демо по умолчанию.** Без ключей и без базы всё работает на
-   in-memory `Store` из сида; те же интерфейсы провайдеров
+1. **Zero-key demo by default.** Without keys or a database, everything runs on
+   an in-memory `Store` seeded with data. The same provider interfaces
    (`deliveryProviderByName`, `paymentProviderByName`, `Notifier`,
-   `suggestAddress`) при заданных env-ключах ходят в реальные API, при ошибке
-   сети — откатываются на демо/zones. Никаких заглушек «успеха» без логики:
-   fallback честно возвращает демо-провайдер/пустой результат.
-2. **Атомарный резерв — один контракт, две реализации.** Демо: синхронная
-   условная проверка `onHand - reserved >= qty` + сериализация по вариантам.
-   Postgres: транзакционный условный UPDATE в `reserveStockAtomic`. Тест
-   «50 параллельных на 10 шт. → ровно 10» гоняет демо-реализацию по-настоящему.
-3. **Пароли: Argon2id + scrypt-совместимость.** Новые пароли (сотрудники из
-   админки, сид БД) — Argon2id; демо-сид веб-админки создаётся синхронно при
-   старте scrypt-хешем ядра, верификатор в `lib/passwords.ts` принимает оба
-   формата. Причина — синхронный bootstrap без гонок; оба KDF с солью.
-4. **Клиенту — только подпути ядра.** Импорт `@venison/core` целиком тянет
-   `node:crypto`-модули в клиентский бандл (падение сборки №1). Добавлены
-   экспорты `./pricing`, `./seed-data`, `./state-machine`, `./types`, `./csv`;
-   клиентские компоненты импортируют только их.
-5. **SVG-иллюстрации вместо скачанных фото.** Стабильных free-license URL
-   без угадывания ID нет; выбран явный fallback из AGENTS.md: оригинальный
-   SVG-бренд + `docs/PHOTOS_TODO.md` со списком съёмок. Чужие фото и AI-артефакты запрещены заданием.
-6. **Playwright у локальной машины.** `playwright install chromium` превысил
-   10-минутный таймаут, headless-shell не скачался; в конфигах
-   (`playwright.config.ts`, `scripts/screenshots.mjs`) резолвер пробует env,
-   затем Playwright-установку, затем любой локальный билд из
-   `%LOCALAPPDATA%\ms-playwright` (сработал `chromium-1259`). В CI ставится
-   стандартно. Тесты и скриншоты — настоящие, в настоящем Chromium.
-7. **Версии зафиксированы по реестру.** Проверены через `npm view`: Next
-   15.5.9, React 19.1.0, Prisma 6.19.3, Vitest 3.2.4, grammY 1.36.3, zod
-   3.24.2, Tailwind 3.4.17 и др. — стабильные, не «сегодняшние» релизы
-   (Next 16 / Prisma 7 / Vitest 5 намеренно не взяты).
-8. **Dev-подтверждение входа** — только явный opt-in
-   `DEV_CONFIRM_ENABLED=true` (локально) или не-production окружение;
-   в Docker-проде выключено, вход только через бота.
-9. **Бот без токена завершается с кодом 0** и демо-сообщением — иначе
-   compose-healthcheck падал бы на чистом демо; вся логика при этом
-   покрыта тестами handlers поверх фейкового транспорта.
-10. **Публикация не выполнялась автоматически:** имя `<REPO_NAME>` в задании —
-    плейсхолдер; команды лежат в `docs/PUBLISH.md` (gh авторизован).
-
-11. **Прод-бренд и реквизиты ПСК «Оленевод».** Дефолтные Settings теперь реальные: ИНН 1103011461, ОГРН 1021100812017, КПП 110301001, ОКПО 00172066, председатель Пасынков С. Г., производство в Воркуте. Телефон/email оставлены заглушками осознанно — реальных не было в задании; в CUSTOMIZATION помечены обязательным к замене.
-12. **Города и доставка.** В ядро добавлен справочник из 167 городов (регион, округ, индекс, ETA холодовой цепи от Воркуты). Стоимость = термобокс + 180 ₽ × средние дни транзита + ₽/кг × кг (Воркута — плоский городской тариф 290 ₽), бесплатно от порога. Тарифы (бокс, ₽/кг, порог) редактируются в `/admin`; DaData при ключе уточняет адреса поверх встроенных подсказок.
-13. **Строгий телефон и санитизация.** `normalizePhone` принимает только `+7 [89]XXXXXXXXX` (11 цифр), режет фейки с повторяющимися цифрами и любые буквы/служебные символы; весь свободный текст проходит `sanitizeText` на сервере.
-14. **Оплата одним шлюзом.** `PAYMENT_MODE` (demo|yookassa) живёт в Settings (сидится из env) и редактируется в `/admin` вместе с ключами ЮKassa; демо-оплата в live-режиме запрещена сервером. СБП/SberPay/T-Pay — методы ЮKassa, отдельных интеграций не требуется.
-15. **152-ФЗ.** Юр. страницы `/offer /privacy /consent /delivery` рендерят шаблоны с подстановкой реквизитов из Settings (`renderLegalBody`), поэтому правки в админке сразу видны покупателю. В чекауте три раздельных чекбокса: ПДн (обязательно), оферта (обязательно), маркетинг (опционально, никогда не предзаполнен).
-16. **Фото бота — генерация, а не URL.** Карточки товаров и категорий бот шлёт настоящими PNG от sharp (SVG-шаблон → PNG, кэш в памяти): Telegram надёжно рендерит вложения без внешних ссылок. Живая доставка зависит от Start диалога с ботом.
-17. **Хост-порт 5432.** На машине сборки найден нативный PostgreSQL на [::1]:5432 — проверка схемы/сида выполнена на изолированном контейнере с пробросом 55432 (push + seed + счётчики подтверждены по SQL).
+   `suggestAddress`) use real APIs when env keys are configured and fall back
+   to demo/zones on network errors. No fake "success" placeholders: fallback
+   explicitly returns a demo provider/empty result.
+2. **Atomic stock reservation — one contract, two implementations.** Demo:
+   synchronous conditional check `onHand - reserved >= qty` and serialization
+   by variant. Postgres: conditional transactional UPDATE in `reserveStockAtomic`.
+   The "50 parallel attempts for 10 units → exactly 10" test exercises the real demo implementation.
+3. **Passwords: Argon2id + scrypt compatibility.** New passwords (staff in
+   admin panel, DB seed) use Argon2id; the web admin demo seed initializes
+   synchronously on startup using core's scrypt hash. The verifier in
+   `lib/passwords.ts` accepts both formats. This supports synchronous bootstrap
+   without races; both KDFs are salted.
+4. **Client uses only core subpaths.** Importing the entirety of `@venison/core`
+   pulled `node:crypto` modules into the client bundle (first build failure).
+   Exports `./pricing`, `./seed-data`, `./state-machine`, `./types`, and
+   `./csv` were added; client components import only these.
+5. **SVG illustrations instead of downloaded photos.** Stable freely licensed
+   URLs could not be found without guessing IDs. The explicit fallback from
+   AGENTS.md was selected: original SVG branding + `docs/PHOTOS_TODO.md`
+   listing photos to capture. Third-party copyrighted photos and AI artifacts
+   were prohibited by the project requirements.
+6. **Playwright on the local machine.** `playwright install chromium` exceeded
+   the 10-minute timeout; headless-shell did not download. The resolver in
+   `playwright.config.ts` and `scripts/screenshots.mjs` checks env,
+   then the Playwright installation, then any local build from
+   `%LOCALAPPDATA%\ms-playwright` (successfully used `chromium-1259`).
+   CI uses standard installation. Tests and screenshots ran in real Chromium.
+7. **Versions pinned against the registry.** Checked through `npm view`:
+   Next 15.5.9, React 19.1.0, Prisma 6.19.3, Vitest 3.2.4, grammY 1.36.3,
+   zod 3.24.2, Tailwind 3.4.17, and others — stable releases, not newly published
+   versions (Next 16 / Prisma 7 / Vitest 5 were intentionally not used).
+8. **Development login confirmation** — explicit opt-in only
+   (`DEV_CONFIRM_ENABLED=true` locally), or a non-production environment.
+   Disabled in Docker production; sign-in is confirmed through the bot only.
+9. **Bot exits with code 0 without a token** and a demo-mode message.
+   Otherwise Compose health checks would fail in a clean demo; all logic
+   is still covered by handler tests on a simulated transport.
+10. **Publishing was not performed automatically at that stage:** the project name
+    `<REPO_NAME>` was a placeholder; commands are in `docs/PUBLISH.md` (gh was authorized).
+11. **Production branding and Olenevod cooperative details.** Default Settings
+    now use actual details: TIN 1103011461, OGRN 1021100812017, KPP 110301001,
+    OKPO 00172066, chairperson Pasynkov S.G., production in Vorkuta. Phone/email
+    deliberately remain placeholders because actual details were not supplied;
+    CUSTOMIZATION lists them as mandatory replacements.
+12. **Cities and delivery.** Core includes a directory of 167 cities (region,
+    district, postal code, cold-chain ETA from Vorkuta). Cost = thermal box +
+    180 RUB × average transit days + RUB/kg × kg (Vorkuta uses a flat city
+    rate of 290 RUB), free above the threshold. Rates (box, RUB/kg, threshold)
+    are editable in `/admin`; DaData with a key augments built-in address suggestions.
+13. **Strict phone validation and sanitization.** `normalizePhone` accepts only
+    `+7 [89]XXXXXXXXX` (11 digits), rejects fake repeated-digit numbers, letters,
+    and reserved characters; all free text passes through server-side `sanitizeText`.
+14. **One payment gateway.** `PAYMENT_MODE` (demo|yookassa) lives in Settings
+    (seeded from env) and is editable in `/admin` along with YooKassa keys.
+    The server blocks demo payment in live mode. SBP/SberPay/T-Pay are methods
+    provided by YooKassa and require no separate integrations.
+15. **Federal Law 152-FZ.** Legal pages `/offer /privacy /consent /delivery`
+    render templates with details from Settings (`renderLegalBody`), so admin
+    edits are immediately visible to customers. Three separate checkout checkboxes:
+    personal data consent (required), offer (required), marketing (optional, never preselected).
+16. **Bot photos are generated, not external URLs.** Product and category cards
+    are sent as real PNG files from sharp (SVG template → PNG, memory cache).
+    Telegram reliably renders attachments without external links. Live delivery
+    depends on the user pressing Start in the bot conversation.
+17. **Host port 5432.** Native PostgreSQL on [::1]:5432 was detected on the build
+    machine. Schema/seed checks ran on an isolated container mapped to 55432
+    (push + seed + counters confirmed in SQL).

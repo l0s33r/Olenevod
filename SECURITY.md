@@ -1,32 +1,37 @@
-# Политика безопасности
+# Security policy
 
-## Поддерживаемые версии
+## Supported versions
 
-| Ветка | Поддержка |
+| Branch | Support |
 |---|---|
-| `main` | Да — исправления публикуются здесь |
-| Теги/ре-релизы | По мере выхода |
+| `main` | Yes — fixes are published here |
+| Tags/releases | As released |
 
-## Как сообщить об уязвимости
+## Reporting a vulnerability
 
-**Не создавайте публичные issue с деталями эксплойта.** Сообщайте приватно:
+**Do not create public issues with exploit details.** Report privately:
 
-1. GitHub Private Vulnerability Reporting: вкладка **Security** → **Report a vulnerability** в этом репозитории (предпочтительно).
-2. Или письмо на адрес из настроек магазина (раздел «Контакты» на сайте) с темой «Security: …».
+1. GitHub Private Vulnerability Reporting: **Security** tab → **Report a vulnerability** in this repository (preferred).
+2. Or email the address configured in the shop settings (site's Contacts section) with the subject "Security: …".
 
-Включите: affected endpoint/component, шаги воспроизведения, влияние, возможные варианты фикса. По возможности — на английском или русском.
+Include: affected endpoint/component, steps to reproduce, impact, and potential fixes.
+Use English or Russian if possible.
 
-## Наши обязательства
+## Our commitments
 
-- Подтвердить получение в течение 3 рабочих дней.
-- Оценить серьёзность и дать план исправления (критичные — приоритетно, в зависимости от влияния).
-- Не публиковать детали до выхода исправления; поблагодарить исследователя в release notes (если он не против).
+- Acknowledge receipt within three working days.
+- Assess severity and provide a remediation plan (critical issues are prioritized based on impact).
+- Do not publish details until the fix is released; acknowledge the researcher in release notes if they agree.
 
-## Что важно знать о защите (summary)
+## Security overview
 
-- Пароли персонала — Argon2id/scrypt, сессии `httpOnly` + `Secure` в проде, CSRF привязан к серверной сессии, rate-limit на логин/чекаут/формы.
-- Вебхук ЮKassa не доверяет телу запроса: платёж перепроверяется через API ЮKassa (статус, сумма, валюта, orderId).
-- CSP без `unsafe-eval` в проде, security-заголовки, параметризованные запросы Prisma, санитизация пользовательского текста, строгая валидация телефона `+7`.
-- Аналитика (Яндекс.Метрика/Google Analytics) загружается только после явного cookie-согласия; секреты — только в `.env` (в git не попадают, есть `.dockerignore`).
+- Staff passwords use Argon2id/scrypt; sessions are `httpOnly` + `Secure` in production.
+  CSRF is tied to the server-side session; login, checkout, and forms are rate-limited.
+- The YooKassa webhook does not trust the request body: payments are verified again through
+  the YooKassa API (status, amount, currency, orderId).
+- Production CSP without `unsafe-eval`, security headers, parameterized Prisma queries,
+  sanitization of user text, and strict `+7` phone validation.
+- Analytics (Yandex Metrica/Google Analytics) load only after explicit cookie consent.
+  Secrets are stored only in `.env`, excluded from Git and Docker via `.dockerignore`.
 
-Спасибо, что помогаете держать магазин и покупателей в безопасности.
+Thank you for helping keep the store and customers safe.

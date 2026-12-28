@@ -1,82 +1,95 @@
-# Развёртывание
+# Deployment
 
-## Локально без Docker (демо)
+## Local, without Docker (demo)
 
 ```bash
 cp .env.example .env
 npm install
 npm run build -w @venison/core
 npm run dev            # http://localhost:3000
-npm run dev:bot        # опционально; без токена — демо-режим
-npm run dev:worker     # опционально
+npm run dev:bot        # optional; demo mode without a token
+npm run dev:worker     # optional
 ```
 
-## Docker Compose (рекомендуется)
+## Docker Compose (recommended)
 
 ```bash
-cp .env.example .env   # задайте свои ADMIN_PASSWORD и SESSION_SECRET
+cp .env.example .env   # set your own ADMIN_PASSWORD and SESSION_SECRET
 docker compose up -d --build
-docker compose ps      # web и db — healthy
+docker compose ps      # web and db — healthy
 curl http://localhost:3000/api/health
 ```
 
-Сервисы: `db` (Postgres 16, volume `db-data`), `web` (:3000),
-`bot`, `worker`. Бот без `TELEGRAM_BOT_TOKEN` завершается с кодом 0 и
-сообщением о демо-режиме — это ожидаемо. После веба примените миграции и сид:
+Services: `db` (Postgres 16, volume `db-data`), `web` (:3000),
+`bot`, `worker`. Without `TELEGRAM_BOT_TOKEN`, the bot exits with code 0
+and a demo-mode message — this is expected. After starting the web app,
+apply migrations and seed data:
 
 ```bash
-npm run seed           # или scripts/seed.sh на чистом окружении
+npm run seed           # or scripts/seed.sh in a clean environment
 ```
 
-## Скрипты
+## Scripts
 
-| Скрипт | Назначение |
+| Script | Purpose |
 |---|---|
-| `scripts/deploy.sh` | `docker compose up -d --build` + ожидание health |
-| `scripts/backup.sh` | дамп Postgres в `backups/venison-<дата>.sql` |
-| `scripts/restore.sh <файл>` | восстановление дампа |
-| `scripts/seed.sh` | установка, миграции/push, сид |
-| `Makefile` | те же цели через `make` |
+| `scripts/deploy.sh` | `docker compose up -d --build` + wait for health |
+| `scripts/backup.sh` | Postgres dump to `backups/venison-<date>.sql` |
+| `scripts/restore.sh <file>` | restore a dump |
+| `scripts/seed.sh` | install, migrations/push, seed |
+| `Makefile` | same targets via `make` |
 
-## Продакшен-заметки
+## Production notes
 
-- Переменные окружения — только через `.env` (см. `.env.example`): ключи
-  ЮKassa/СДЭК/DaData/Telegram включают реальные провайдеры, пустые значения —
-  демо/zones fallback.
-- Бот в проде: `BOT_MODE=webhook`, `BOT_WEBHOOK_SECRET` задан, HTTPS-терминация
-  перед портом `BOT_WEBHOOK_PORT` (8443).
-- `DEV_CONFIRM_ENABLED=false` в проде (в `docker-compose.yml` уже так):
-  вход на сайт подтверждается только через бота.
-- Загруженные фото лежат в `apps/web/public/uploads`: в compose для них
-  заведён volume `web-uploads` (не теряются при пересоздании контейнера).
-- Воркер в демо-режиме работает на собственном in-memory сторе и НЕ видит
-  заказы/остатки сайта и бота — джобы осмысленны только после подключения
-  общего Postgres (`packages/db`) для web/bot/worker. Стартовый лог воркера
-  об этом прямо предупреждает.
-- CI: `.github/workflows/ci.yml` — lint, typecheck, тесты, сборка,
-  `prisma validate`.
+- Environment variables via `.env` only (see `.env.example`): keys
+  for YooKassa/CDEK/DaData/Telegram enable real providers, empty values
+  fall back to demo/zones.
+- Production bot: `BOT_MODE=webhook`, set `BOT_WEBHOOK_SECRET`,
+  configure HTTPS termination before `BOT_WEBHOOK_PORT` (8443).
+- `DEV_CONFIRM_ENABLED=false` in production (already set in
+  `docker-compose.yml`): sign-in is confirmed only through the bot.
+- Uploaded photos are in `apps/web/public/uploads`; the Compose
+  `web-uploads` volume preserves them across container recreation.
+- In demo mode the worker uses its own in-memory store and does **not**
+  see web/bot orders or inventory. Jobs become meaningful only after all
+  web/bot/worker processes use shared Postgres (`packages/db`). The
+  worker's startup log explicitly warns about this.
+- CI: `.github/workflows/ci.yml` — lint, typecheck, tests, build,
+  and `prisma validate`.
 
-## Прод-чеклист запуска (ПСК «Оленевод»)
+## Production launch checklist (Olenevod cooperative)
 
-1. **Локализация в РФ (152-ФЗ)**: VPS/хостинг физически в России, базы данных — только на территории РФ, трансграничная передача ПДн отключена (внешних CDN/шрифтов нет: шрифт self-hosted, аналитика — только после cookie-согласия).
-2. **РКН**: подать уведомление оператора персональных данных на [pd.rkn.gov.ru](https://pd.rkn.gov.ru/operators-registry/notification/form/) до публичного запуска; страницы `/privacy` и `/consent` опубликованы и берут реквизиты из настроек. Внутренняя карта данных (что собираем, кому передаём, сроки) — [PERSONAL_DATA.md](PERSONAL_DATA.md).
-3. **Оплата**: `PAYMENT_MODE=demo` для теста без ключей; для боя `PAYMENT_MODE=yookassa` + ключи ЮKassa в `.env` (или `/admin` → «Оплата»). СБП, карты РФ, SberPay и T-Pay — методы одного ЮKassa-интегратора, включаются в кабинете ЮKassa.
-4. **Бот**: `TELEGRAM_BOT_TOKEN` задан; админ нажимает Start в боте; `TELEGRAM_ADMIN_CHAT_ID` и `BOT_ADMIN_IDS` заполнены (узнать ID — командой `/id` в боте).
-5. **База**: `docker compose up -d db` (volume `db-data`), `prisma db push` (или `migrate deploy` после создания миграций), `npm run seed`. Внимание: если на хосте порт 5432 занят нативным PostgreSQL, для проверки используйте отдельный порт/контейнер. Для локального пилота без БД web персистит заказы/остатки в `DATA_FILE` (в compose — `/app/data/store.json` + volume `web-data`): переживает рестарт одного процесса web, но бот/воркер живут на своих сторах — до подключения общего Postgres это ограничение пилота.
-6. **Настройки в `/admin`**: реквизиты ПСК, точки выдачи по городам, тарифы термобокса/кг, порог бесплатной доставки, оптовые скидки HoReCa, соцсети (пустые слоты MAX/Дзен/Rutube скрыты автоматически).
+1. **Russian data localization (Federal Law 152-FZ)**: VPS/hosting physically in Russia, databases only within Russia, cross-border transfer of personal data disabled (no external CDNs/fonts; fonts are self-hosted, analytics only after cookie consent).
+2. **Roskomnadzor**: submit personal data operator notification via [pd.rkn.gov.ru](https://pd.rkn.gov.ru/operators-registry/notification/form/) before public launch. The `/privacy` and `/consent` pages are published and draw details from settings. See [PERSONAL_DATA.md](PERSONAL_DATA.md) for the internal data map (collected data, recipients, retention).
+3. **Payment**: use `PAYMENT_MODE=demo` for keyless testing; in production configure `PAYMENT_MODE=yookassa` plus YooKassa keys in `.env` (or `/admin` → Payment). SBP, Russian cards, SberPay, and T-Pay are methods of the one YooKassa integration and are enabled in the YooKassa account.
+4. **Bot**: set `TELEGRAM_BOT_TOKEN`; the admin must press Start in the bot; fill in `TELEGRAM_ADMIN_CHAT_ID` and `BOT_ADMIN_IDS` (use `/id` in the bot to find the ID).
+5. **Database**: `docker compose up -d db` (volume `db-data`), `prisma db push` (or `migrate deploy` after migrations are created), `npm run seed`. Note: if native PostgreSQL occupies host port 5432, use a separate port/container for testing. For a local database-free pilot, the web app persists orders/stock in `DATA_FILE` (in Compose — `/app/data/store.json` + `web-data` volume). This survives one web process restart, but isolated bot/worker stores limit the pilot until a shared Postgres is connected.
+6. **`/admin` settings**: cooperative details, city pickup points, thermal-box/per-kg rates, free-delivery threshold, HoReCa wholesale discounts, and social accounts (empty MAX/Dzen/Rutube slots are automatically hidden).
 
-## Запуск в прод одним движением (пилот, Воркута)
+## One-step production launch (Vorkuta pilot)
 
-Уже настроено в compose: пилотный режим включён (`LOCAL_PILOT=true`), общий `DATA_FILE` у web/bot/worker на volume `web-data` (заказы и остатки переживают рестарты и видны боту/воркеру), в чекауте на пилоте только «оплата при получении» и счёт, демо-оплата серверно заблокирована, healthcheck'и у всех сервисов, рестарты `unless-stopped`.
+Compose is already configured: pilot mode enabled (`LOCAL_PILOT=true`);
+the web app, bot, and worker share `DATA_FILE` on the `web-data` volume
+(orders and inventory survive restarts and are visible to bot/worker);
+pilot checkout uses only payment on receipt or invoice, with demo payment
+blocked server-side; all services have health checks and `unless-stopped` restarts.
 
 ```bash
 cp .env.example .env
-# впишите: ADMIN_PASSWORD, SESSION_SECRET, TELEGRAM_BOT_TOKEN,
-# TELEGRAM_ADMIN_CHAT_ID, BOT_ADMIN_IDS (свой ID из команды /id в боте)
-make prod                 # = scripts/deploy.sh: compose up --build + ожидание health
+# Fill in: ADMIN_PASSWORD, SESSION_SECRET, TELEGRAM_BOT_TOKEN,
+# TELEGRAM_ADMIN_CHAT_ID, BOT_ADMIN_IDS (your ID from the bot's /id command)
+make prod                 # = scripts/deploy.sh: compose up --build + wait for health
 curl http://localhost:3000/api/health
 ```
 
-Проверка перед первыми клиентами: открыть сайт → положить товар → оформить самовывозом в Воркуте → заказ появился в `/admin` и алерт в Telegram; бот: каталог → фото товара → заказ (виден в той же админке после обновления файла стора). Бэкап по крону: `0 3 * * * cd /opt/olenevod && bash scripts/backup.sh >> backups/backup.log 2>&1` (дамп Postgres + JSON-снапшот стора).
+Before accepting customers, verify: open website → add product → check out using
+pickup in Vorkuta → order appears in `/admin` and Telegram alert arrives;
+in the bot: catalog → product photo → order (visible in the same admin panel after
+refreshing the store file). Cron backup:
+`0 3 * * * cd /opt/olenevod && bash scripts/backup.sh >> backups/backup.log 2>&1`
+(Postgres dump + JSON store snapshot).
 
-Остаётся ручным только то, что кодом не делается: домен + HTTPS на VPS в РФ, уведомление в РКН (pd.rkn.gov.ru), ключи ЮKassa — когда будет готова онлайн-оплата (до этого пилот работает на оплате при получении и счетах HoReCa), реальные телефон/email в настройках.
+The only manual tasks remaining are those that code cannot handle: domain + HTTPS
+on a Russian VPS, Roskomnadzor notification (pd.rkn.gov.ru), YooKassa keys
+when online payment is ready (until then the pilot supports payment on receipt and
+HoReCa invoices), and actual phone/email details in settings.

@@ -1,12 +1,12 @@
-# Атрибуция фотографий (free license)
+# Photo attribution (free licenses)
 
-Фото подобраны из свободных источников: официальное сообщество ПСК «Оленевод» во ВКонтакте на момент сборки отдавало капчу/418 без авторизации, поэтому для витрины взяты свободно лицензированные фото (Wikimedia Commons и Pexels) с честной атрибуцией ниже. Авторские фото компании при появлении загрузятся через `/admin` и заменят эти файлы без кода.
+Photos were selected from freely licensed sources. During the build, the official Olenevod cooperative VK community returned CAPTCHA/418 without authentication, so the storefront uses freely licensed photos (Wikimedia Commons and Pexels) with attribution below. When available, the company's own photos can be uploaded through `/admin` to replace these files without code changes.
 
-| Файл | Источник | Автор | Лицензия |
+| File | Source | Author | License |
 |---|---|---|---|
 | steak-medalion.jpg | https://commons.wikimedia.org/wiki/File:Fresh_Bio_Range_Land_Filet_Beef_(164927627).jpeg | Markus Spiske | CC BY 3.0 |
 | fillet-thick.jpg | https://commons.wikimedia.org/wiki/File:Liat_Portal_for_Foodie_Disorder_-_Ribeye_steak_preparation_with_garlic_and_fresh_herbs_before_cooking.jpg | HaJunkiyada | CC BY-SA 4.0 |
-| rump-steak.jpg, ribeye-edge.jpg, steak-mini.jpg (кропы) | https://commons.wikimedia.org/wiki/File:Raw_Texas_Roadhouse_ribeye_steaks.jpg | Oleg Yunakov | CC BY-SA 4.0 |
+| rump-steak.jpg, ribeye-edge.jpg, steak-mini.jpg (crops) | https://commons.wikimedia.org/wiki/File:Raw_Texas_Roadhouse_ribeye_steaks.jpg | Oleg Yunakov | CC BY-SA 4.0 |
 | ground-venison.jpg | https://commons.wikimedia.org/wiki/File:Minced_meat.jpg | Erwin | CC0 |
 | stew-cuts.jpg | https://commons.wikimedia.org/wiki/File:Fresh_Meat_Cuts_at_Market.jpg | QueenCityCebu | CC BY-SA 4.0 |
 | shoulder-roast.jpg | https://commons.wikimedia.org/wiki/File:Raw_venison_shoulder_meat,_2012.jpg | Gloria Cabada-Leman | CC BY 2.0 |
@@ -21,6 +21,6 @@
 | mince-fine.jpg | https://commons.wikimedia.org/wiki/File:Minced_Beef.jpg | Abdellah zou | CC BY-SA 4.0 |
 | smoked-ribs.jpg | https://commons.wikimedia.org/wiki/File:Smoked_meat,_Vojvodina,_Serbia.jpg | Laslovarga | CC BY-SA 3.0 |
 | kidney.jpg | https://commons.wikimedia.org/wiki/File:BeefKidney-nyrky.jpg | Kagor | CC BY-SA 3.0 |
-| salami-italian.jpg (не используется как витринный файл, запас) | https://commons.wikimedia.org/wiki/File:Italian_traditional_salami.jpg | Fumikas Sagisavas | CC0 |
+| salami-italian.jpg (not used as storefront file, spare) | https://commons.wikimedia.org/wiki/File:Italian_traditional_salami.jpg | Fumikas Sagisavas | CC0 |
 
-Кропы выполнены в `scripts/process-photos.mjs`; производные изображения сохраняют лицензию оригинала (для CC BY-SA — та же лицензия с атрибуцией выше).
+Crops were produced in `scripts/process-photos.mjs`; derived images retain the original license (for CC BY-SA, the same license with attribution above).

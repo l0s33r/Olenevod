@@ -1,33 +1,36 @@
-# Telegram: бот и канал — контент-пак оформления
+# Telegram bot and channel — branding content pack
 
-Сайт: https://olenevod.ru · Канал: https://t.me/olenevod_shop · Бот магазина: https://t.me/olenevod_shop_bot · ВКонтакте: https://vk.com/public98396481
+Website: https://olenevod.ru · Channel: https://t.me/olenevod_shop · Store bot: https://t.me/olenevod_shop_bot · VK: https://vk.com/public98396481
 
-Компания: ПСК «Оленевод», 169905, Воркута, ул. Оленьсовхозная, д. 8.
+Company: ПСК «Оленевод», 169905, Воркута, ул. Оленьсовхозная, д. 8.
 
-Все тексты — на русском, без эмодзи (правило проекта: ноль эмодзи в интерфейсе). Цены и числа — как в сиде каталога. Токен бота в репозиторий не попадает: скрипт читает его из `.env` сам и не печатает.
+All customer-facing copy is in Russian with no emoji (project rule: zero emoji in the interface).
+Prices and figures match the catalog seed. The bot token is never committed: the script
+reads it from `.env` and does not print it.
 
-## Как применить
+## How to apply
 
-Скрипт: `scripts/telegram-design.mjs` (Node 18+, глобальные `fetch`/`FormData`).
+Script: `scripts/telegram-design.mjs` (Node 18+, global `fetch`/`FormData`).
 
 ```bash
-# только чтение: права бота в канале и план (по умолчанию, без изменений)
+# read-only: bot permissions in the channel and the plan (default, no changes)
 node scripts/telegram-design.mjs
 
-# применить профиль бота и (если бот — администратор канала) описание/фото канала
+# apply the bot profile and, if the bot administers the channel, its description/photo
 node scripts/telegram-design.mjs --apply
 
-# то же + пост-знакомство и его закрепление
+# same, plus introductory post and pinning
 node scripts/telegram-design.mjs --post
 ```
 
-Токен берётся из переменной окружения `TELEGRAM_BOT_TOKEN` или из корневого `.env` (тот же паттерн, что в `scripts/env-loader.mjs`). Токен никуда не выводится и не коммитится.
+The token is obtained from the `TELEGRAM_BOT_TOKEN` environment variable or root
+`.env` (same pattern as `scripts/env-loader.mjs`). The token is never printed or committed.
 
-## Профиль бота (Bot API)
+## Bot profile (Bot API)
 
-- Короткое описание (`setMyShortDescription`, ≤120 символов):
+- Short description (`setMyShortDescription`, ≤120 characters):
   «Оленина из Воркуты с доставкой по России в термобоксах. Сайт: olenevod.ru. Каталог, корзина и заказы — в боте.»
-- Полное описание (`setMyDescription`, ≤512 символов):
+- Full description (`setMyDescription`, ≤512 characters):
 
   > Оленина из Воркуты с доставкой по всей России в термобоксах.
   >
@@ -36,29 +39,37 @@ node scripts/telegram-design.mjs --post
   > Канал: https://t.me/olenevod_shop
   > ВКонтакте: https://vk.com/public98396481
 
-- Команды (`setMyCommands`) — только публичные обработчики из `apps/bot/src/index.ts` (`/start`, `/orders`; для покупателя `/orders` показывает его заказы, для персонала — новые заказы):
+- Commands (`setMyCommands`) — public handlers only from `apps/bot/src/index.ts`
+  (`/start`, `/orders`; `/orders` shows customers their own orders and staff new orders):
 
-  | Команда | Описание в меню |
+  | Command | Menu description |
   |---|---|
   | `/start` | Открыть магазин |
   | `/orders` | Мои заказы |
 
-  Служебные `/stock`, `/today`, `/id` в публичное меню не выносятся. Каталог открывается кнопками после `/start`, отдельной команды каталога у бота нет.
-- Аватар бота: попытка `setMyProfilePhoto` с `assets/avatar-1024.png`. Если метод недоступен — загрузить вручную через `@BotFather` → `/setuserpic` → `@olenevod_shop_bot`.
+  Staff-only `/stock`, `/today`, `/id` are omitted from the public menu.
+  Customers open the catalog through buttons after `/start`; no separate catalog command is provided.
+- Bot avatar: attempt `setMyProfilePhoto` with `assets/avatar-1024.png`.
+  If unavailable, upload manually through `@BotFather` → `/setuserpic` → `@olenevod_shop_bot`.
 
-Приветствие бота при `/start` (уже в коде бота, здесь не меняется): «Здравствуйте! Это ПСК «Оленевод» — оленина из Воркуты с доставкой по России. Выберите раздел ниже: каталог, корзина или ваши заказы.»
+Bot greeting on `/start` (already in the bot code, unchanged here): «Здравствуйте! Это ПСК «Оленевод» — оленина из Воркуты с доставкой по России. Выберите раздел ниже: каталог, корзина или ваши заказы.»
 
-## Канал (только если бот — администратор)
+## Channel (only if the bot is an administrator)
 
-- Описание (`setChatDescription`, ≤255 символов):
+- Description (`setChatDescription`, ≤255 characters):
   «Оленина из Воркуты с доставкой по всей России в термобоксах. Купить в магазине: https://olenevod.ru · Купить в боте: https://t.me/olenevod_shop_bot»
-- Фото канала (`setChatPhoto`, нужно право `can_change_info`): `assets/avatar-1024.png` — фирменный знак (собственный логотип из `apps/web/public`), сплющен на брендовый тёмный `#0B0B0C`. Рядом лежит `assets/avatar-512.png`.
+- Channel photo (`setChatPhoto`, requires `can_change_info`): `assets/avatar-1024.png`
+  contains the brand's own logo from `apps/web/public`, flattened onto the dark
+  brand color `#0B0B0C`. A 512-pixel version is alongside it at `assets/avatar-512.png`.
 
-## Посты (только если `can_post_messages`)
+## Posts (only with `can_post_messages`)
 
-Подписи — HTML (`parse_mode`), ссылки `<a href>`, длина ≤1024 символов. В канале один пост-знакомство (INTRO, message_id 8, опубликован 2026-12-15); прежние четыре поста удалены по запросу владельца. INTRO закрепляется (`pinMessage`, тихое закрепление) при праве `can_pin_messages`.
+Captions use HTML (`parse_mode`), links via `<a href>`, length ≤1024 characters.
+The channel has one introductory post (INTRO, message_id 8, published 2026-12-15);
+four previous posts were removed at the owner's request. INTRO is pinned silently
+(`pinMessage`) when `can_pin_messages` is granted.
 
-### INTRO — пост-знакомство, закрепляемый (фото: `apps/web/public/demo/gift-grill.jpg`)
+### INTRO — introductory post, intended for pinning (photo: `apps/web/public/demo/gift-grill.jpg`)
 
 > **Оленина из тундры — к вашей кухне**
 > Магазин ПСК «Оленевод»: оленина из Воркуты — стейки, фарш и деликатесы из северного оленя.
@@ -76,53 +87,82 @@ node scripts/telegram-design.mjs --post
 >
 > Пришло тёплым? Напишите нам в день доставки — заменим или вернём деньги.
 
-## Источники фото и лицензии
+## Photo sources and licenses
 
-Фото товаров в канале — свободные лицензии, своими не выдаются. Полная таблица — `apps/web/public/demo/ATTRIBUTION.md`. Используемые здесь:
+Product photos in the channel are freely licensed and are not claimed as original.
+The complete table is in `apps/web/public/demo/ATTRIBUTION.md`. Used here:
 
-| Пост | Файл | Источник | Автор | Лицензия |
+| Post | File | Source | Author | License |
 |---|---|---|---|---|
 | INTRO | `apps/web/public/demo/gift-grill.jpg` | https://www.pexels.com/photo/photograph-of-roasted-potatoes-and-beef-7491904/ | Minche Photo | Pexels License |
 
-Аватар канала/бота (`assets/avatar-1024.png`, `assets/avatar-512.png`) — собственный фирменный знак из `apps/web/public/icon-512.png`, сплющен (`flatten`) на `#0B0B0C` через sharp; сторонних фото нет.
+The channel/bot avatar (`assets/avatar-1024.png`, `assets/avatar-512.png`) is the
+brand's own logo from `apps/web/public/icon-512.png`, flattened onto `#0B0B0C` with
+sharp; no third-party photos are included.
 
-Прочие доступные ассеты (для будущих постов, сейчас не отправляются): `apps/web/public/demo/steak-medalion.jpg`, `apps/web/public/demo/jerky.jpg`, `apps/web/public/demo/gift-family.jpg`, `docs/banner.png` (1200×320), скриншоты `docs/screenshots/home-mobile-375.png`, `catalog-mobile-375.png`, `product-mobile-375.png`.
+Other available assets for future posts, not sent now: `apps/web/public/demo/steak-medalion.jpg`, `apps/web/public/demo/jerky.jpg`, `apps/web/public/demo/gift-family.jpg`,
+`docs/banner.png` (1200×320), and screenshots `docs/screenshots/home-mobile-375.png`,
+`catalog-mobile-375.png`, `product-mobile-375.png`.
 
-## Чек-лист владельца (ручные шаги вне API)
+## Owner checklist (manual steps outside the API)
 
-- [x] **Бот сделан администратором канала** (2026-12-15): публикация, изменение информации, удаление — есть.
-- [ ] **Включить боту право «Закрепление сообщений»**: @olenevod_shop → Управление каналом → Администраторы → @olenevod_shop_bot → «Закрепление сообщений». Сейчас `pinMessage` возвращает 404, поле `can_pin_messages` в правах бота отсутствует; после включения закрепить INTRO (message_id 8) одним вызовом `pinMessage`.
-- [ ] **Нажать Start в боте** (`https://t.me/olenevod_shop_bot`) — без этого бот не может писать владельцу/покупателям (служебные уведомления, вход по коду). Заодно проверить приветствие и кнопку каталога.
-- [ ] **Аватар бота через BotFather**, если `setMyProfilePhoto` вернул ошибку: `@BotFather` → `/setuserpic` → выбрать `@olenevod_shop_bot` → загрузить `docs/telegram/assets/avatar-1024.png`. Имя бота при желании поправить там же (`/setname`).
-- [ ] **Перед повторным запуском `--post` проверить ленту канала вручную**: Bot API не отдаёт историю канала, скрипт не видит уже опубликованное — повторный запуск создаст дубли. Если посты уже отправлены (скрипт напечатал `message_id`), второй раз не запускать.
-- [ ] **Заменить заглушки контактов**: телефон и e-mail в настройках магазина — служебные заполнители. В постах и описаниях они не публикуются; реальные контакты вносить только в `/admin` → Настройки и на сайте.
-- [ ] **Заменить стоковые фото собственными** по мере фотосъёмки (`docs/PHOTOS_TODO.md`, загрузка через `/admin`): витринные фото товаров, герой и кадры термобокса; обновить таблицу выше.
-- [ ] **Юридическая проверка**: уведомление о персональных данных из текстов канала/бота убрано по решению владельца (2026-12-15); согласие по-прежнему запрашивается в боте при оформлении заказа, полный текст — страница `/privacy` на сайте; после проверки юристом при необходимости вернуть формулировки.
+- [x] **Bot made a channel administrator** (2026-12-15): posting, changing info, and deleting messages are granted.
+- [ ] **Grant the bot permission to pin messages** ("Закрепление сообщений"): @olenevod_shop → Manage channel → Administrators → @olenevod_shop_bot → Pin messages. Currently `pinMessage` returns 404 and `can_pin_messages` is absent; after granting permission, pin INTRO (message_id 8) with a single `pinMessage` call.
+- [ ] **Press Start in the bot** (`https://t.me/olenevod_shop_bot`); without this, the bot cannot message owners/customers (staff notifications, code-based sign-in). Also check the greeting and catalog button.
+- [ ] **Bot avatar through BotFather**, if `setMyProfilePhoto` fails: `@BotFather` → `/setuserpic` → choose `@olenevod_shop_bot` → upload `docs/telegram/assets/avatar-1024.png`. Optionally update the bot's name there too (`/setname`).
+- [ ] **Before running `--post` again, inspect the channel feed manually**: Bot API does not return channel history, so the script cannot see previously published posts. A re-run creates duplicates. If posts have already been sent (the script printed `message_id`), do not run again.
+- [ ] **Replace contact placeholders**: the phone and email in store settings are administrative placeholders. They are not published in posts or descriptions; add real contact details only in `/admin` → Settings and on the website.
+- [ ] **Replace stock photos with original photos** as photography becomes available (`docs/PHOTOS_TODO.md`, upload through `/admin`): storefront product photos, hero, and thermal box shots. Update the table above.
+- [ ] **Legal review**: the personal data notice was removed from channel/bot descriptions at the owner's request (2026-12-15). Consent is still collected in the bot during checkout; the full text is on the site's `/privacy` page. Restore wording if needed after legal review.
 
-## Известные расхождения и ограничения
+## Known discrepancies and limits
 
-- Пилотный режим магазина формально ограничен Воркутой, но тексты сайта и канала уже заявляют доставку по России — формулировки выше повторяют формулировки сайта без изменений; при расхождении источник истины — настройки магазина в `/admin`.
-- Bot API не позволяет читать историю канала и свои уже отправленные посты кроме `message_id` из ответа: что уже опубликовано, видно только в самом канале.
-- `setMyProfilePhoto` поддерживается не всеми версиями Bot API: скрипт пробует метод и при ошибке печатает подсказку про BotFather, работу не прерывает.
+- The shop's official pilot mode is limited to Vorkuta, but the site and channel copy
+  already advertise nationwide shipping. The wording above reproduces the site's wording
+  unchanged. If there is a mismatch, store settings in `/admin` are authoritative.
+- Bot API cannot read channel history or previously sent posts except for `message_id`
+  from responses: already published content can only be inspected in the channel itself.
+- Not all Bot API versions support `setMyProfilePhoto`: the script attempts the method,
+  prints a BotFather hint on error, and continues.
 
-## Журнал запуска 2026-12-15 (фактический результат)
+## Run log 2026-12-15 (actual result)
 
-Preflight: `getMe` — ок (@olenevod_shop_bot; `short_description` и `description` пустые — профиль бота до запуска не был заполнен). `getChat @olenevod_shop` — ок («Оленевод», описание пустое, фото нет). `getChatMember` бота в канале — fail: «Bad Request: member list is inaccessible»: права администратора каналом не подтверждены, поэтому `setChatDescription`, `setChatPhoto`, посты и закрепление намеренно не вызывались (по ТЗ при неподтверждённом админе не пробовать).
+Preflight: `getMe` — ok (@olenevod_shop_bot; `short_description` and `description`
+empty — bot profile was unconfigured before the run). `getChat @olenevod_shop` — ok
+("Оленевод", empty description, no photo). `getChatMember` for the bot in the channel
+failed: "Bad Request: member list is inaccessible". Channel administrator permissions
+were not verified, so `setChatDescription`, `setChatPhoto`, posting, and pinning were
+intentionally not attempted (the project required not attempting them without verified
+administrator status).
 
-Применено (`node scripts/telegram-design.mjs --apply`, по одной попытке на метод):
+Applied (`node scripts/telegram-design.mjs --apply`, one attempt per method):
 
-| Вызов | Результат |
+| Call | Result |
 |---|---|
 | `setMyShortDescription` | ok |
 | `setMyDescription` | ok |
-| `setMyCommands` (start, orders) | ok; верифицировано `getMyCommands` |
-| `setMyProfilePhoto` (avatar-1024.png) | fail: «Bad Request: photo isn't specified» — нужна ручная загрузка через @BotFather `/setuserpic` |
-| Канал: описание/фото, посты P1–P4, pin | пропущено: бот не подтверждён администратором канала |
+| `setMyCommands` (start, orders) | ok; verified via `getMyCommands` |
+| `setMyProfilePhoto` (avatar-1024.png) | fail: "Bad Request: photo isn't specified" — upload manually through @BotFather `/setuserpic` |
+| Channel: description/photo, posts P1–P4, pin | skipped: bot administrator status not confirmed |
 
-Верификация после применения: `getMyCommands` показывает обе команды. `getMe` при этом по-прежнему возвращает пустые `description`/`short_description` — API принял запись, но через `getMe` тексты не читаются (проверить визуально в клиенте Telegram: профиль @olenevod_shop_bot). `getChat` — описание канала по-прежнему пустое, фото нет (канал не трогали).
+Post-application verification: `getMyCommands` shows both commands. `getMe` still returns
+empty `description`/`short_description`; the API accepted the write but those texts
+cannot be read via `getMe` (visually verify the @olenevod_shop_bot profile in Telegram).
+`getChat` still shows an empty channel description and no photo (the channel was not modified).
 
-message_id постов: нет (посты не отправлялись). После выдачи боту прав администратора канала запустить `node scripts/telegram-design.mjs --post` — скрипт сам проверит права и отправит P1–P4 с закреплением P1.
+Post message IDs: none (no posts sent). Once the bot has channel administrator rights,
+run `node scripts/telegram-design.mjs --post` — the script verifies permissions and
+sends P1–P4 with P1 pinned (historical planned behavior).
 
-## Журнал 2026-12-15 (вечер): админ выдан, один пост-знакомство
+## Log 2026-12-15 (evening): admin rights granted, one introductory post
 
-Бот сделан администратором канала. `--apply`/`--post`: описание и фото канала, аватар бота (формат `InputProfilePhoto` JSON + `attach://` — подтверждён `getUserProfilePhotos` total=1), посты P1–P4 (message_id 3–6). Затем по запросу владельца: подписи постов отредактированы (две ссылки «Купить в магазине / Купить в боте», сайт olenevod.ru везде, строки про фото-кредит и ПДн убраны), после чего все прежние посты удалены (message_id 2–6; служебный №1 Telegram удалять не даёт), опубликован единый пост-знакомство INTRO (message_id 8, фото `gift-grill.jpg`, подпись 699 символов). Закрепление: `pinMessage` дважды вернул `404 Not Found` — поле `can_pin_messages` у бота отсутствует; когда владелец включит право «Закрепление сообщений», INTRO (8) закрепится одним вызовом.
+The bot became a channel administrator. `--apply`/`--post`: channel description and photo,
+bot avatar (`InputProfilePhoto` JSON + `attach://` format, confirmed with
+`getUserProfilePhotos` total=1), posts P1–P4 (message_id 3–6). Then at the owner's request:
+post captions were edited (two links "Купить в магазине / Купить в боте", the site olenevod.ru
+throughout, photo credit and personal data lines removed), then all previous posts
+were deleted (message_id 2–6; Telegram does not allow deleting service message No. 1).
+A single introductory post INTRO was published (message_id 8, photo `gift-grill.jpg`,
+699-character caption). Pinning: `pinMessage` returned `404 Not Found` twice —
+the bot lacks `can_pin_messages`. When the owner grants "Закрепление сообщений",
+INTRO (8) can be pinned in one call.

@@ -1,50 +1,51 @@
-# Гид по админке `/admin`
+# Admin panel guide (`/admin`)
 
-Вход: демо-доступы указаны на экране входа. Роли: **OWNER** — всё, включая
-настройки и сотрудников; **MANAGER** — заказы, склад, каталог, промокоды (просмотр).
+Sign-in: demo credentials are displayed on the sign-in screen. Roles: **OWNER** has full
+access, including settings and staff; **MANAGER** can manage orders, inventory, and the
+catalog, and view promo codes.
 
-> Если сверху висит предупреждение о данных по умолчанию — смените
-> `ADMIN_PASSWORD` в `.env` и пересоздайте владельца (или пароль менеджера
-> через раздел «Сотрудники»).
+> If a default-credentials warning appears at the top, change `ADMIN_PASSWORD`
+> in `.env` and recreate the owner (or change the manager's password in the
+> "Сотрудники" / Staff section).
 
-## Заказы
+## Orders
 
-- Счётчики по статусам и список последних заказов.
-- Кнопки разрешённых переходов (`NEW → PAID → PACKING → SHIPPED → DELIVERED`
-  и др.) берутся из автомата статусов; кнопка «Подтвердить оплату (COD)»
-  коммитит резерв товара.
-- Трек-номер вводится и сохраняется в карточке заказа.
-- «Упаковочный лист» — печатная форма для сборщика (Ctrl+P / кнопка печати).
-- «Ссылка клиента» — страница отслеживания по секретному токену.
+- Status counters and a list of recent orders.
+- Buttons for permitted transitions (`NEW → PAID → PACKING → SHIPPED → DELIVERED`
+  and others) come from the state machine; "Подтвердить оплату (COD)" (Confirm payment)
+  commits the stock reservation.
+- Enter and save the tracking number on the order card.
+- "Упаковочный лист" (Packing slip) is a printable form for the packer (Ctrl+P / print button).
+- "Ссылка клиента" (Client link) is a tracking page accessed via a secret token.
 
-## Склад
+## Inventory
 
-- Таблица вариантов: на складе / резерв / доступно.
-- Быстрые `+1` / `−1`, приход с партией, списание с причиной, инвентаризация
-  (фактический остаток). Все операции пишутся в журнал движений.
-- CSV: «Скачать stock.csv» — текущий экспорт; импорт — вставка CSV с
-  заголовком `sku,onHand` (выставляет фактические остатки).
-- Строки с доступным остатком ≤ порога подсвечиваются; список также на вкладке
-  «Заказы» и приходит алертом воркера в Telegram.
+- Variant table: on hand / reserved / available.
+- Quick `+1` / `−1`, receipts with batches, write-offs with a reason, and stocktake
+  (actual balance). Every operation is recorded in the stock movement log.
+- CSV: "Скачать stock.csv" (Download stock.csv) exports the current data; import
+  accepts pasted CSV with the `sku,onHand` header (sets actual balances).
+- Rows with available stock ≤ threshold are highlighted; the list also appears on
+  the "Заказы" (Orders) tab, with worker alerts sent to Telegram.
 
-## Каталог
+## Catalog
 
-- Редактирование названия, КБЖУ (на 100 г) и состава; цены вариантов.
-- Создание товара: название, slug (латиница), цена, остаток, артикул.
-- Загрузка фото: изображение проверяется, конвертируется в WebP (sharp,
-  до 1600 px) и сохраняется в `public/uploads`.
+- Edit names, nutrition information (per 100 g), and ingredients; set variant prices.
+- Create a product: name, slug (Latin characters), price, stock, SKU.
+- Upload photos: images are validated, converted to WebP (sharp, up to 1600 px),
+  and saved to `public/uploads`.
 
-## Настройки (только OWNER)
+## Settings (OWNER only)
 
-Бренд, юр. название, ИНН, ОГРН, адрес, телефон, email, порог бесплатной
-доставки, TTL резерва, порог низких остатков, ID Яндекс.Метрики (скрипт
-подключается только после согласия на cookie). Кнопка «Тестовое
-Telegram-уведомление» проверяет связку с ботом (в демо — пишет в лог).
+Brand, legal name, TIN, OGRN, address, phone, email, free delivery threshold,
+reservation TTL, low-stock threshold, Yandex Metrica ID (script loads only after cookie consent).
+The "Тестовое Telegram-уведомление" (Test Telegram notification) button tests the
+bot integration (logs in demo mode).
 
-## Промокоды, сотрудники, аудит
+## Promo codes, staff, audit
 
-- Промокоды: процент / фиксированная скидка / бесплатная доставка, минимум заказа.
-- Сотрудники: создание OWNER/MANAGER с паролем от 8 символов (Argon2id).
-- Вкладка «Аудит и остатки»: движения склада и журнал действий персонала.
-- Юридические шаблоны (оферта, политика, доставка) — страницы `/info/*`
-  с плашкой «Проверьте у юриста»; тексты лежат в базе/сиде (`LEGAL_PAGES`).
+- Promo codes: percentage / fixed discount / free delivery, minimum order amount.
+- Staff: create OWNER/MANAGER accounts with passwords of at least eight characters (Argon2id).
+- "Аудит и остатки" (Audit and inventory) tab: stock movements and staff activity log.
+- Legal templates (offer, policy, delivery) at `/info/*` display a "Проверьте у юриста"
+  (Have a lawyer review) notice; content is stored in the database/seed (`LEGAL_PAGES`).

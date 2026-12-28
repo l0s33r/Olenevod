@@ -1,23 +1,31 @@
-# Фото товаров — TODO
+# Product photos — TODO
 
-Сделано: 19 из 21 позиции получили живые фото из свободного доступа (Wikimedia Commons CC BY/CC0/PD и Pexels) — файлы в `apps/web/public/demo/<slug>.jpg`, атрибуция — `apps/web/public/demo/ATTRIBUTION.md`, обработка — `scripts/process-photos.mjs`. Официальное сообщество ПСК во ВКонтакте (vk.com/public98396481) без авторизации отдаёт капчу/418, поэтому фирменные кадры автоматически не подтянулись; их можно загрузить через `/admin` — они заменят стоковые на тех же позициях.
+Completed: 19 of 21 items have real photos from freely accessible sources
+(Wikimedia Commons CC BY/CC0/PD and Pexels). Files are in
+`apps/web/public/demo/<slug>.jpg`, with attribution in
+`apps/web/public/demo/ATTRIBUTION.md` and processing in `scripts/process-photos.mjs`.
+The cooperative's official VK community (vk.com/public98396481) returns
+CAPTCHA/418 without login, so branded photos were not fetched automatically.
+They can be uploaded in `/admin` to replace the stock images.
 
-Осталось доснять: сердце оленье, кости для бульона (сейчас SVG-заглушка), плюс фирменные кадры всех позиций при ближайшей фотосессии.
+Remaining photography: reindeer heart, soup bones (currently SVG placeholders),
+and branded photos of every item at the next photo shoot.
 
-## Что нужно снять/заменить
+## Photos to capture/replace
 
-Для каждого товара (21 шт., см. каталог) — минимум 2 кадра:
+For each product (21 total, see catalog), take at least two shots:
 
-1. Главный: товар на нейтральном фоне (`#FBFBF9`/`#F2F1EC`), свет сбоку.
-2. Деталь: срез/упаковка крупным планом, этикетка с артикулом и сроком годности.
+1. Main: product on a neutral background (`#FBFBF9`/`#F2F1EC`), side lighting.
+2. Detail: close-up of the cut/packaging, label with SKU and use-by date.
 
-Плюс: герой главной (тундра/стойбище, без стоковых лиц крупным планом),
-4 кадра для сторителлинга «От тундры до кухни», фото термобокса при сборке.
+Also: homepage hero (tundra/reindeer herders' camp, no stock close-up portraits),
+four shots for the "From tundra to kitchen" story, and a photo of a thermal
+box during packing.
 
-## Куда класть
+## Where to put photos
 
-- Загрузка через `/admin` → «Каталог» → «Загрузка фото товара»:
-  конвертация в WebP через sharp, файл в `apps/web/public/uploads`.
-- После массовой замены: `npm run screenshots` — обновить картинки README.
-- Атрибуция: чужие фото не используются; если появятся бесплатные —
-  фиксировать автора и лицензию в этом файле рядом с файлом фото.
+- Upload through `/admin` → Catalog → Upload product photo:
+  converted to WebP with sharp; file stored in `apps/web/public/uploads`.
+- After replacing many photos: run `npm run screenshots` to update README images.
+- Attribution: third-party photos are not used; for any additional freely
+  licensed images, record the author and license in this file next to the photo.
