@@ -11,3 +11,14 @@ apps/web/public/uploads/*
 !apps/web/public/uploads/.gitkeep
 .DS_Store
 *.tsbuildinfo
+
+/data/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+backups/
+
+**/data/
+.env.*
+!.env.example

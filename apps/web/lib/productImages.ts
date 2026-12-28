@@ -1,6 +1,8 @@
+import type { Product } from "@venison/core/types";
+
 export type PhotoKind = "raw" | "serving" | "ready";
 
-export interface ProductPhoto { src: string; kind: PhotoKind; alt: string; }
+export interface ProductPhoto { src: string; kind: PhotoKind; alt: string; illustrative: boolean; }
 
 const KIND_LABEL: Record<PhotoKind, string> = {
   raw: "сырая разделка",
@@ -31,14 +33,27 @@ const ENTRIES: Array<[string, PhotoKind]> = [
 ];
 
 const MAP = new Map(ENTRIES.map(([slug, kind]) => [slug, kind]));
+const concept: Record<string, [string, PhotoKind]> = {
+  "steak-medalion": ["medallions", "raw"], "steak-mini": ["medallions", "raw"],
+  "fillet-thick": ["hero", "raw"], "ground-venison": ["ground", "raw"],
+  "mince-fine": ["ground", "raw"], "sausage-smoked": ["sausage", "ready"],
+  "stew-cuts": ["stew", "raw"], "gift-family": ["gift", "ready"],
+  "gift-grill": ["gift", "ready"], "gift-tasting": ["gift", "ready"], "liver": ["liver", "raw"]
+};
 
-export function getProductPhoto(slug: string, productName: string): ProductPhoto | undefined {
-  const kind = MAP.get(slug);
+export function getProductPhoto(product: Product): ProductPhoto | undefined {
+  if (product.imageUrl && /^\/uploads\/[a-f0-9-]{36}\.webp$/.test(product.imageUrl)) {
+    return { src: product.imageUrl, kind: "raw", alt: product.name, illustrative: !product.approvedAt };
+  }
+  const example=concept[product.slug];
+  if(example)return {src:"/concept/"+example[0]+".webp", kind:example[1], alt:"Концептуальная иллюстрация категории; не фотография товара ПСК", illustrative:true};
+  const kind = MAP.get(product.slug);
   if (!kind) return undefined;
   return {
-    src: `/demo/${slug}.jpg`,
+    src: `/demo/${product.slug}.jpg`,
     kind,
-    alt: `${productName} — ${KIND_LABEL[kind]}, фото ПСК «Оленевод»`
+    alt: `Иллюстрация категории: ${product.name}; не фото товара ПСК`,
+    illustrative: true
   };
 }
 

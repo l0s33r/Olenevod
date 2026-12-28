@@ -5,7 +5,7 @@ import type { Product } from "@venison/core/types";
 import { QuickAdd } from "./QuickAdd";
 import { ProductArt } from "./Brandmark";
 import { getProductPhoto } from "@/lib/productImages";
-import { getSettings } from "@/lib/store";
+import { getSettings, getMode, ordersEnabled } from "@/lib/store";
 
 export function stockTier(available: number, lowThreshold: number) {
   if (available <= 0) return { label: "Нет в наличии", dot: "#9B2D3A", badge: "bg-[#F7E8EA] text-accent" };
@@ -15,7 +15,8 @@ export function stockTier(available: number, lowThreshold: number) {
 }
 
 export function ProductCard({ product, b2b = false }: { product: Product; b2b?: boolean }) {
-  const photo = getProductPhoto(product.slug, product.name);
+  const photo = getProductPhoto(product);
+  const draft = getMode() !== "live" && !product.approvedAt;
   const variant = product.variants[0];
   const available = product.variants.reduce((s, v) => s + (v.onHand - v.reserved), 0);
   const tier = stockTier(available, getSettings().lowStockThreshold);
@@ -23,13 +24,14 @@ export function ProductCard({ product, b2b = false }: { product: Product; b2b?: 
   return (
     <article className="card group flex flex-col overflow-hidden">
       <Link href={`/product/${product.slug}`} className="block" aria-label={`${product.name} — подробнее`}>
-        <div className="aspect-[400/260] overflow-hidden">
+        <div className="relative aspect-[400/290] overflow-hidden bg-bgalt">
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={photo.src} alt={photo.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none" />
           ) : (
             <ProductArt slug={product.slug} name={product.name} />
           )}
+          {photo?.illustrative && <span className="absolute bottom-2 left-2 rounded bg-white/90 px-2 py-1 text-[10px] text-ink">Иллюстрация</span>}
         </div>
       </Link>
       <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
@@ -37,7 +39,8 @@ export function ProductCard({ product, b2b = false }: { product: Product; b2b?: 
           <Link href={`/product/${product.slug}`} className="flex min-h-[44px] items-center hover:text-accent">{product.name}</Link>
         </h3>
         <p className="mt-1 text-sm text-ink2">{product.shortDescription}</p>
-        <p className="mt-3 text-xs text-ink2 tnum">Белок {product.proteinPer100g} г · {product.kcalPer100g} ккал / 100 г</p>
+        {draft && <p className="mt-2 text-xs font-semibold text-accent">Демо · характеристики уточняются</p>}
+        <p className="mt-3 text-xs text-ink2 tnum">{draft ? "Пример: " : ""}Белок {product.proteinPer100g} г · {product.kcalPer100g} ккал / 100 г</p>
         {b2b && (
           <p className="tnum mt-3 rounded-xl bg-bgalt px-3 py-2 text-sm">
             Оптом от 15 кг: <strong>{formatPrice(wholesalePriceRub(minPrice, 15))}</strong> <span className="text-ink2">(−12% от розницы)</span>{" "}
@@ -57,7 +60,7 @@ export function ProductCard({ product, b2b = false }: { product: Product; b2b?: 
             </span>
           </p>
         </div>
-        {variant && (
+        {variant && ordersEnabled() && (
           <QuickAdd item={{
             variantId: variant.id,
             productSlug: product.slug,

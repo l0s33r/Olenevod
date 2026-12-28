@@ -1,12 +1,13 @@
 import type { MetadataRoute } from "next";
 import { getSettings } from "@/lib/store";
 
+export const dynamic="force-dynamic";
 export default function manifest(): MetadataRoute.Manifest {
   const s = getSettings();
   return {
     name: `${s.legalName} — ${s.brand}`,
     short_name: s.brand,
-    description: "Оленина из Воркуты с доставкой по всей России в термобоксах",
+    description: "Оленина из Воркуты. Доставка по согласованному маршруту.",
     start_url: "/",
     display: "standalone",
     background_color: "#FBFBF9",

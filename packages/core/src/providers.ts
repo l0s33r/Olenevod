@@ -82,14 +82,18 @@ export class InvoicePaymentProvider implements PaymentProvider {
   }
 }
 
-/** YooKassa adapter: real API when env set, demo fallback otherwise/on error. */
+/** YooKassa adapter: live mode fails closed; the legacy demo adapter is confined to tests. */
 export class YooKassaPaymentProvider implements PaymentProvider {
   name = "yookassa";
   constructor(private env: Record<string, string | undefined>, private fallback: PaymentProvider = new DemoPaymentProvider()) {}
   async createPayment(input: { orderId: string; amountRub: number; description: string; returnUrl?: string; idempotenceKey: string }): Promise<PaymentResult> {
     const shopId = this.env.YOOKASSA_SHOP_ID;
     const secret = this.env.YOOKASSA_SECRET_KEY;
-    if (!shopId || !secret) return this.fallback.createPayment(input);
+    const strict = this.env.APP_MODE === "live";
+    if (!shopId || !secret) {
+      if (strict) throw new Error("Онлайн-оплата не настроена");
+      return this.fallback.createPayment(input);
+    }
     try {
       const res = await fetch("https://api.yookassa.ru/v3/payments", {
         method: "POST",
@@ -107,8 +111,16 @@ export class YooKassaPaymentProvider implements PaymentProvider {
         }),
         signal: AbortSignal.timeout(8000)
       });
-      if (!res.ok) return this.fallback.createPayment(input);
+      if (!res.ok) {
+        if (strict) throw new Error("Платёжный шлюз временно недоступен. Повторите запрос позднее.");
+        return this.fallback.createPayment(input);
+      }
       const data = (await res.json()) as { id: string; status: string; confirmation?: { confirmation_url?: string } };
+      if (!data.id || (data.status !== "succeeded" && !data.confirmation?.confirmation_url)) {
+        throw new Error("Платёжный шлюз вернул неполный ответ");
+      }
+      const confirmation = data.confirmation?.confirmation_url;
+      if (confirmation && new URL(confirmation).protocol !== "https:") throw new Error("Некорректная страница оплаты");
       return {
         provider: "yookassa",
         paymentId: data.id,
@@ -116,6 +128,7 @@ export class YooKassaPaymentProvider implements PaymentProvider {
         confirmationUrl: data.confirmation?.confirmation_url
       };
     } catch {
+      if (strict) throw new Error("Платёж не создан. Повторите запрос с той же корзиной; двойная оплата не выполняется.");
       return this.fallback.createPayment(input);
     }
   }

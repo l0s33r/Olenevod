@@ -33,7 +33,7 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
           {order.lines.map((l, i) => (
             <tr key={i} className="border-b border-line">
               <td className="py-2 pr-4">{l.productName} ({l.label})</td>
-              <td className="py-2 pr-4">{l.variantId.slice(0, 8)}</td>
+              <td className="py-2 pr-4">{l.variantId.slice(0, 8)}{l.batch && <div>Партия {l.batch}</div>}{l.expiresAt && <div>Годен до {l.expiresAt}</div>}</td>
               <td className="tnum py-2 pr-4">{l.qty}</td>
               <td className="tnum py-2">{formatPrice(l.qty * l.unitPriceRub)}</td>
             </tr>

@@ -39,21 +39,21 @@ export const DEFAULT_SETTINGS: Settings = {
   legalName: "Производственный сельскохозяйственный кооператив «Оленевод»",
   inn: "1103011461",
   ogrn: "1021100812017",
-  kpp: "110301001",
-  okpo: "00172066",
-  chairman: "Пасынков Сергей Георгиевич",
+  kpp: "",
+  okpo: "",
+  chairman: "",
   sellerMode: "psk",
   address: "169905, Республика Коми, г. Воркута, ул. Оленьсовхозная, д. 8",
-  phone: "+7 (800) 000-00-00",
-  email: "hello@olenevod.example",
+  phone: "",
+  email: "",
   freeShippingFromRub: 7000,
   reservationTtlMinutes: 30,
   lowStockThreshold: 3,
   yandexMetrikaId: "",
   googleAnalyticsId: "",
-  socialVk: "https://vk.com/public98396481",
-  socialTelegramChannel: "https://t.me/olenevod_shop",
-  socialTelegramBot: "https://t.me/olenevod_shop_bot",
+  socialVk: "",
+  socialTelegramChannel: "",
+  socialTelegramBot: "",
   socialMax: "",
   socialDzen: "",
   socialRutube: "",
@@ -66,17 +66,19 @@ export const DEFAULT_SETTINGS: Settings = {
   wholesaleTier1Percent: 12,
   wholesaleTier2Percent: 18,
   wholesaleTier3Percent: 25,
-  localPilot: false
+  localPilot: false,
+  launchApproved: false,
+  legalOffer: "", legalPrivacy: "", legalConsent: "", legalDelivery: "", deliveryPolicy: ""
 };
 
 type P = Omit<Product, "variants"> & { variants: Array<Omit<Product["variants"][number], "productId">> };
 
 function prod(p: P): Product {
-  return { ...p, variants: p.variants.map((v) => ({ ...v, productId: p.id })) } as Product;
+  return { ...p, sourceNote: "Demo values from the previous project seed; not label data. Owner verification required.", variants: p.variants.map((v) => ({ ...v, productId: p.id })) } as Product;
 }
 
 export const PRODUCTS: Product[] = [
-  prod({ id: "p1", slug: "steak-medalion", name: "Стейк-медальон из оленины", categorySlug: "steaks", shortDescription: "Нежная вырезка, порционные медальоны", description: "Медальоны из центральной части вырезки. Быстрая обжарка по 2–3 минуты с каждой стороны, розовая середина — норма для оленины.", composition: "Оленина (вырезка)", origin: "Ямало-Ненецкий автономный округ", shelfLifeDays: 180, storageTemp: "−18 °C", kcalPer100g: 135, proteinPer100g: 22, fatPer100g: 5, carbsPer100g: 0, popular: true,
+  prod({ id: "p1", slug: "steak-medalion", name: "Стейк-медальон из оленины", categorySlug: "steaks", shortDescription: "Нежная вырезка, порционные медальоны", description: "Порционный отруб для домашней кухни. Фактические характеристики и безопасные рекомендации по приготовлению уточняются по маркировке.", composition: "Оленина (вырезка)", origin: "Ямало-Ненецкий автономный округ", shelfLifeDays: 180, storageTemp: "−18 °C", kcalPer100g: 135, proteinPer100g: 22, fatPer100g: 5, carbsPer100g: 0, popular: true,
     variants: [{ id: "v1a", label: "400 г", weightGrams: 400, priceRub: 1980, oldPriceRub: 2300, sku: "OL-STEAK-400", onHand: 24, reserved: 0, batch: "2026-11", expiresAt: "2027-05-01" }, { id: "v1b", label: "800 г", weightGrams: 800, priceRub: 3760, sku: "OL-STEAK-800", onHand: 12, reserved: 0, batch: "2026-11", expiresAt: "2027-05-01" }] }),
   prod({ id: "p2", slug: "fillet-thick", name: "Вырезка толстая", categorySlug: "steaks", shortDescription: "Для стейков и ростбифа", description: "Толстый край вырезки одним куском. Идеальна для ростбифа и стейков «Шатобриан».", composition: "Оленина (вырезка)", origin: "ЯНАО", shelfLifeDays: 180, storageTemp: "−18 °C", kcalPer100g: 138, proteinPer100g: 22.5, fatPer100g: 5.4, carbsPer100g: 0, popular: true,
     variants: [{ id: "v2a", label: "600 г", weightGrams: 600, priceRub: 3150, sku: "OL-FILLET-600", onHand: 10, reserved: 0 }, { id: "v2b", label: "1,2 кг", weightGrams: 1200, priceRub: 5980, sku: "OL-FILLET-1200", onHand: 6, reserved: 0 }] }),
@@ -120,19 +122,15 @@ export const PRODUCTS: Product[] = [
     variants: [{ id: "v21a", label: "700 г", weightGrams: 700, priceRub: 2690, sku: "OL-MINI-700", onHand: 16, reserved: 0 }] })
 ];
 
-export const REVIEWS: Review[] = [
-  { id: "r1", author: "Анна, Москва", text: "Медальоны приехали в термобоксе, ещё холодные. Обжарила по 3 минуты — сочно и без постороннего запаха.", rating: 5, productSlug: "steak-medalion" },
-  { id: "r2", author: "Дмитрий, Казань", text: "Фарш постный, котлеты не разваливаются и не сухие. Беру уже третий раз.", rating: 5, productSlug: "ground-venison" },
-  { id: "r3", author: "Игорь, Новосибирск", text: "Джерки закончились в первый же вечер. Вкус насыщенный, как копчёное мясо у костра.", rating: 5, productSlug: "jerky" },
-  { id: "r4", author: "Мария, Санкт-Петербург", text: "Подарочный набор «Семейный ужин» отправила родителям — упаковано добротно, всё подписано.", rating: 4, productSlug: "gift-family" }
-];
+// No verified customer reviews were provided.
+export const REVIEWS: Review[] = [];
 
 export const FAQ_ITEMS: FaqItem[] = [
-  { id: "f1", question: "Как вы доставляете замороженное мясо?", answer: "Продукция отправляется в термобоксах с хладагентами. Температура внутри сохраняется до 72 часов; срок зависит от региона и указан при оформлении. При получении проверьте температуру и целостность упаковки." },
-  { id: "f2", question: "Чем оленина отличается от говядины по составу?", answer: "Оленина постнее говядины: белка около 20–22 г и жира 5–6 г на 100 г, плюс железо и витамины группы B. Точные значения указаны на карточке каждого товара." },
-  { id: "f3", question: "Как хранить после получения?", answer: "Замороженные отрубы — при −18 °C до срока на упаковке. Деликатесы (колбасы, прошутто) — при 0…+8 °C. Размораживать лучше в холодильнике 8–12 часов." },
-  { id: "f4", question: "Что делать, если товар пришёл тёплым?", answer: "Не используйте продукт: сфотографируйте упаковку и напишите нам в течение дня — заменим товар или вернём деньги." },
-  { id: "f5", question: "Можно ли оплатить при получении?", answer: "Да, доступен наложенный платёж и оплата по счёту для юрлиц, а также онлайн-оплата картой." }
+  { id: "f1", question: "Можно ли заказать в другой регион?", answer: "Можно отправить запрос на доставку в любой населённый пункт России. Менеджер уточнит маршрут, допустимый срок перевозки, температурный режим и стоимость до подтверждения заказа." },
+  { id: "f2", question: "Где посмотреть состав и КБЖУ?", answer: "Подтверждённые значения публикуются на карточках по этикеткам конкретных товаров. В демонстрационной версии значения иллюстративные." },
+  { id: "f3", question: "Как хранить продукцию?", answer: "Следуйте сроку годности и температурному режиму на этикетке конкретной партии. Не используйте продукцию при признаках нарушения температурного режима." },
+  { id: "f4", question: "Когда будет известна стоимость доставки?", answer: "После согласования маршрута и условий хранения с менеджером. До этого расчёт является ориентировочным и не является предложением перевозки." },
+  { id: "f5", question: "Как связаться с магазином?", answer: "Актуальные контакты и подтверждённые пункты выдачи указываются в разделе «Контакты» после проверки владельцем." }
 ];
 
 export const LEGAL_PAGES: Record<string, { title: string; body: string }> = {

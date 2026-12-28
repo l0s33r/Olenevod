@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getState, getStore, rateAllow } from "@/lib/store";
+import { getMode, getState, getStore, rateAllow } from "@/lib/store";
 import { getClientIp } from "@/lib/client-ip";
 import { notifyAdmin, orderAlertText } from "@/lib/notify";
 
@@ -12,6 +12,7 @@ const schema = z.object({ token: z.string().min(8).max(64) });
  * real payments (yookassa/cod/invoice) are confirmed by webhook/manager.
  */
 export async function POST(req: Request) {
+  if (getMode() !== "demo") return NextResponse.json({ error: "Демо-оплата отключена" }, { status: 403 });
   if (!rateAllow(getState().demoPayAttempts, getClientIp(req), 10, 60000)) {
     return NextResponse.json({ error: "Слишком много попыток. Подождите минуту." }, { status: 429 });
   }
@@ -27,10 +28,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, status: order.status, alreadyPaid: true });
   }
   try {
-    if (order.status === "NEW" || order.status === "AWAITING_PAYMENT") {
-      store.transitionOrder(order.id, "PAID", "demo-pay", "Демо-оплата подтверждена клиентом на сайте");
-    }
-    store.commitOrder(order.id, "demo-pay");
+    store.confirmPayment(order.id, "demo-pay");
     void notifyAdmin(orderAlertText("paid", order));
     return NextResponse.json({ ok: true, status: "PAID" });
   } catch (e) {

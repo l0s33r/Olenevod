@@ -15,15 +15,17 @@ interface FormValues {
   estimatedWeightKg: string;
   cuts: string;
   comment: string;
+  agreePd: boolean;
 }
 
-export function HorecaForm() {
+export function HorecaForm({ demo = true }: { demo?:boolean }) {
   const { register, handleSubmit, formState: { errors } } = useForm<FormValues>();
   const [result, setResult] = useState<{ number: string; discountPercent: number; invoiceUrl: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(values: FormValues) {
+    if (!demo && !values.agreePd) {setError("Нужно согласие на обработку данных."); return;}
     setError(null);
     setBusy(true);
     try {
@@ -49,7 +51,7 @@ export function HorecaForm() {
     return (
       <div className="card p-8" role="status">
         <h2 className="text-xl font-bold">Заявка {result.number} принята</h2>
-        <p className="mt-2 text-ink2">Скидка по объёму: −{result.discountPercent}%. Менеджер свяжется с вами, подтвердит ассортимент и выставит счёт. Мгновенный алерт уже ушёл нашей команде в Telegram.</p>
+        <p className="mt-2 text-ink2">{demo && <>Пример скидки: −{result.discountPercent}%. </>} Менеджер свяжется с вами, подтвердит ассортимент и выставит счёт. Заявка сохранена в панели управления.</p>
         <a href={result.invoiceUrl} className="btn btn-dark mt-6" download>
           <FileText size={18} strokeWidth={1.5} aria-hidden /> Скачать счёт (предварительный)
         </a>
@@ -62,13 +64,12 @@ export function HorecaForm() {
       <div className="rounded-card border border-line border-l-4 border-l-accent bg-bgalt px-5 py-4 md:col-span-2" role="note">
         <p className="flex items-center gap-2 font-bold"><ShieldCheck size={19} strokeWidth={1.5} aria-hidden className="text-accent" />Согласие на передачу и хранение персональных данных</p>
         <p className="mt-1 text-sm leading-relaxed text-ink2">
-          Отправляя заявку, вы передаёте контактное лицо, телефон, город и реквизиты компании менеджеру и бухгалтерии ПСК «Оленевод»
-          для подготовки коммерческого предложения и счёта; платёжному оператору передаются только реквизиты счёта. Данные хранятся
-          на серверах в России, согласие можно отозвать в любой момент —{" "}
+          Данные используются для рассмотрения заявки. Подробнее —{" "}
           <a className="text-accent underline" href="/privacy" target="_blank" rel="noreferrer">Политика конфиденциальности</a>,{" "}
           <a className="text-accent underline" href="/consent" target="_blank" rel="noreferrer">Согласие на обработку ПДн</a>.
         </p>
       </div>
+      {!demo && <label className="md:col-span-2 flex gap-2"><input type="checkbox" {...register("agreePd",{required:true})}/>Согласен на обработку данных по условиям согласия.</label>}
       <div>
         <label htmlFor="h-company" className="field-label">Ресторан / компания *</label>
         <input id="h-company" className="input" placeholder="ООО «Север» или ресторан «Тундра»" {...register("companyName", { required: "Укажите компанию" })} />

@@ -77,7 +77,7 @@ export function CitySelect() {
             ))}
             {options.length === 0 && <li className="px-3 py-2 text-sm text-ink2">Ничего не нашлось — попробуйте другое название.</li>}
           </ul>
-          <p className="mt-2 text-xs text-ink2">Срок и стоимость термодоставки пересчитаются в корзине и при оформлении.</p>
+          <p className="mt-2 text-xs text-ink2">Маршрут, срок и стоимость подтверждаются до оплаты.</p>
         </div>
       )}
     </div>

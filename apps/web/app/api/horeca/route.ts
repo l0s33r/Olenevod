@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeInn, normalizePhone, sanitizeText, validateInn, wholesaleTierForWeight } from "@venison/core";
-import { getSettings, getState, getStore, rateAllow } from "@/lib/store";
+import { getSettings, getState, getStore, rateAllow, getMode, ordersEnabled } from "@/lib/store";
 import { getClientIp } from "@/lib/client-ip";
 import { notifyAdmin } from "@/lib/notify";
 
@@ -14,10 +14,12 @@ const schema = z.object({
   email: z.string().email().optional().or(z.literal("")),
   estimatedWeightKg: z.number().positive().max(100000),
   cuts: z.string().max(500).optional(),
-  comment: z.string().max(1000).optional()
+  comment: z.string().max(1000).optional(),
+  agreePd: z.boolean().optional()
 });
 
 export async function POST(req: Request) {
+  if (!ordersEnabled()) return NextResponse.json({ error: "Приём заявок пока закрыт." }, { status: 503 });
   if (!rateAllow(getState().checkoutAttempts, `horeca:${getClientIp(req)}`, 5, 60000)) {
     return NextResponse.json({ error: "Слишком много заявок. Подождите минуту." }, { status: 429 });
   }
@@ -26,6 +28,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Проверьте поля заявки: компания, ИНН, город, контакт и телефон +7." }, { status: 400 });
   }
   const body = parsed.data;
+  if (getMode() !== "demo" && !body.agreePd) return NextResponse.json({ error: "Нужно согласие на обработку данных." }, { status: 400 });
   const inn = normalizeInn(body.inn);
   if (!validateInn(inn)) {
     return NextResponse.json({ error: "ИНН не прошёл проверку контрольной цифры. Проверьте номер." }, { status: 400 });
@@ -54,12 +57,10 @@ export async function POST(req: Request) {
     estimatedWeightKg: Math.round(body.estimatedWeightKg * 10) / 10,
     cuts: body.cuts ? sanitizeText(body.cuts, 500) : undefined,
     comment: body.comment ? sanitizeText(body.comment, 1000) : undefined,
-    discountPercent: tier.discountPercent
+    discountPercent: getMode() === "demo" ? tier.discountPercent : 0
   });
 
-  void notifyAdmin(
-    `${settings.brand}: новая HoReCa-заявка ${lead.number} — ${lead.companyName} (ИНН ${lead.inn}), ${lead.estimatedWeightKg} кг, ${lead.city}, скидка ${lead.discountPercent}%, тел. ${lead.phone}`
-  );
+  void notifyAdmin(`${settings.brand}: новая HoReCa-заявка ${lead.number}. Подробности в панели управления.`);
 
   return NextResponse.json({
     ok: true,

@@ -79,16 +79,17 @@ describe("wholesale tiers + INN (task 4)", () => {
   });
 });
 
-describe("real company seed (task 2, 6, 7)", () => {
-  it("ПСК Оленевод requisites and socials", () => {
+describe("verified company identity and draft defaults", () => {
+  it("does not present unconfirmed contacts, staff or pickup points as verified", () => {
     expect(DEFAULT_SETTINGS.inn).toBe("1103011461");
     expect(DEFAULT_SETTINGS.ogrn).toBe("1021100812017");
-    expect(DEFAULT_SETTINGS.kpp).toBe("110301001");
-    expect(DEFAULT_SETTINGS.chairman).toContain("Пасынков");
-    expect(DEFAULT_SETTINGS.socialVk).toContain("vk.com");
+    expect(DEFAULT_SETTINGS.kpp).toBe("");
+    expect(DEFAULT_SETTINGS.chairman).toBe("");
+    expect(DEFAULT_SETTINGS.socialVk).toBe("");
     expect(DEFAULT_SETTINGS.socialMax).toBe("");
     const active = PICKUP_POINTS.filter((p) => p.active);
     expect(active).toHaveLength(3);
+    expect(PICKUP_POINTS.every(p=>!p.approved)).toBe(true);
     expect(active.every((p) => p.city === "Воркута")).toBe(true);
     expect(PICKUP_POINTS.filter((p) => !p.active).map((p) => p.city)).toEqual(["Сыктывкар", "Москва", "Санкт-Петербург"]);
   });

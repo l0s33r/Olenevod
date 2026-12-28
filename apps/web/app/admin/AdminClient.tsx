@@ -9,6 +9,9 @@ import type { HorecaLead, Order, OrderStatus, PickupPoint, Product, Settings, Va
 import { CITIES } from "@venison/core/cities";
 
 interface Overview {
+  mode: "demo" | "preview" | "live";
+  launchChecklist: string[];
+  commerceEnabled: boolean;
   ordersCount: number;
   byStatus: Record<string, number>;
   recentOrders: Order[];
@@ -39,9 +42,9 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
-export function AdminClient() {
+export function AdminClient({ demo = false }: { demo?: boolean }) {
   const [me, setMe] = useState<{ email: string; role: string; usingDefaultCredentials: boolean } | null>(null);
-  const [email, setEmail] = useState("owner@olenevod.local");
+  const [email, setEmail] = useState(demo ? "owner@olenevod.local" : "");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [data, setData] = useState<Overview | null>(null);
@@ -81,7 +84,7 @@ export function AdminClient() {
   }
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
+    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin",headers:{"x-csrf-token":csrfToken()} }).catch(() => undefined);
     setMe(null);
     setData(null);
   }
@@ -113,7 +116,7 @@ export function AdminClient() {
           </div>
           {loginError && <p className="text-sm font-medium text-accent" role="alert">{loginError}</p>}
           <button type="button" onClick={() => void login()} className="btn btn-accent w-full"><LogIn size={18} strokeWidth={1.5} aria-hidden />Войти</button>
-          <p className="text-sm text-ink2">Демо-доступы: owner@olenevod.local / change-me-please-123 (OWNER), manager@olenevod.local / manager-change-me-123 (MANAGER). Смените перед продакшеном.</p>
+          {demo && <p className="text-sm text-ink2">Демо-доступы: owner@olenevod.local / change-me-please-123 (OWNER), manager@olenevod.local / manager-change-me-123 (MANAGER). Только для учебного режима.</p>}
         </div>
       </div>
     );
@@ -135,7 +138,7 @@ export function AdminClient() {
         <span>
           <strong>Перед публичным запуском</strong> подайте уведомление оператора персональных данных в Роскомнадзор:{" "}
           <a className="font-semibold text-accent hover:underline" href="https://pd.rkn.gov.ru/operators-registry/notification/form/" target="_blank" rel="noreferrer">pd.rkn.gov.ru</a>.
-          {" "}Страницы «Политика» (/privacy) и «Согласие» (/consent) уже опубликованы и берут реквизиты из настроек.
+          {" "}Перед запуском согласуйте юридические документы и реквизиты с владельцем.
         </span>
       </p>
       {me.usingDefaultCredentials && (
@@ -187,7 +190,7 @@ export function AdminClient() {
                 <div className="card mt-6 p-5">
                   <h3 className="font-bold">Лист ожидания (новые)</h3>
                   <ul className="mt-2 text-sm text-ink2">
-                    {data.waitlist.filter((w) => !w.notified).map((w) => <li key={w.id}>{w.variantId.slice(0, 8)}… · {w.phone}</li>)}
+                    {data.waitlist.filter((w) => !w.notified).map((w) => <li key={w.id} className="flex flex-wrap items-center justify-between gap-2">{w.variantId.slice(0, 8)}… · {w.phone}<button type="button" className="btn btn-ghost !px-3" onClick={()=>void act(()=>apiJson("/api/admin/waitlist",{method:"PATCH",body:JSON.stringify({id:w.id})}),"Контакт подтверждён")}>Связались с клиентом</button></li>)}
                   </ul>
                 </div>
               )}
@@ -195,7 +198,7 @@ export function AdminClient() {
           )}
 
           {tab === "stock" && <StockTab data={data} onAct={act} />}
-          {tab === "catalog" && <CatalogTab data={data} onAct={act} />}
+          {tab === "catalog" && <CatalogTab data={data} role={me.role} onAct={act} />}
           {tab === "settings" && <SettingsTab data={data} role={me.role} onAct={act} />}
           {tab === "promos" && <PromosTab onAct={act} />}
           {tab === "audit" && (
@@ -244,7 +247,8 @@ export function AdminClient() {
 
 function OrderRow({ order, onAct }: { order: Order; onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
   const [tracking, setTracking] = useState(order.trackingNumber ?? "");
-  const allowed = ORDER_TRANSITIONS[order.status];
+  const [quote, setQuote] = useState("");
+  const allowed = ORDER_TRANSITIONS[order.status].filter((status) => !(status === "PAID" && (order.quotePending || order.paymentProvider === "yookassa")));
   return (
     <article className="card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -262,7 +266,7 @@ function OrderRow({ order, onAct }: { order: Order; onAct: (fn: () => Promise<un
             {ORDER_STATUS_LABELS[s]}
           </button>
         ))}
-        <button type="button" className="btn btn-ghost !px-4" onClick={() => void onAct(() => apiJson("/api/admin/orders", { method: "POST", body: JSON.stringify({ orderId: order.id, commit: true }) }), "Резерв подтверждён")}>Подтвердить оплату (COD)</button>
+        {order.quotePending && <div className="flex flex-wrap gap-2 items-end"><label className="field-label">Согласованная доставка, ₽<input type="number" min={0} className="input" value={quote} onChange={(e) => setQuote(e.target.value)} /></label><button type="button" className="btn btn-dark" disabled={quote === ""} onClick={() => void onAct(() => apiJson("/api/admin/orders", {method: "POST", body: JSON.stringify({orderId: order.id, quoteDeliveryRub: Number(quote)})}), "Стоимость доставки согласована")}>Зафиксировать согласованную стоимость</button></div>}
         <Link href={`/admin/packing/${order.id}`} className="btn btn-ghost !px-4"><Printer size={17} strokeWidth={1.5} aria-hidden />Упаковочный лист</Link>
         <Link href={`/track/${order.token}`} className="btn btn-ghost !px-4">Ссылка клиента</Link>
       </div>
@@ -277,6 +281,8 @@ function OrderRow({ order, onAct }: { order: Order; onAct: (fn: () => Promise<un
 
 function StockTab({ data, onAct }: { data: Overview; onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
   const [receiptQty, setReceiptQty] = useState<Record<string, string>>({});
+  const [receiptBatch,setReceiptBatch]=useState<Record<string,string>>({});
+  const [receiptExpiry,setReceiptExpiry]=useState<Record<string,string>>({});
   const [countQty, setCountQty] = useState<Record<string, string>>({});
   const [csvText, setCsvText] = useState("sku,onHand\n");
   const [writeoffReason, setWriteoffReason] = useState<Record<string, string>>({});
@@ -310,8 +316,9 @@ function StockTab({ data, onAct }: { data: Overview; onAct: (fn: () => Promise<u
                       <div className="flex gap-1">
                         <label className="sr-only" htmlFor={`receipt-${v.id}`}>Приход, количество для {v.sku}</label>
                         <input id={`receipt-${v.id}`} type="number" min={1} className="input !w-24" placeholder="Кол-во" value={receiptQty[v.id] ?? ""} onChange={(e) => setReceiptQty((s) => ({ ...s, [v.id]: e.target.value }))} />
-                        <button type="button" className="btn btn-ghost !px-3" onClick={() => void onAct(() => apiJson("/api/admin/stock", { method: "POST", body: JSON.stringify({ variantId: v.id, op: "receipt", qty: Number(receiptQty[v.id] || 0) }) }), "Приход проведён")}>Приход</button>
+                        <button type="button" className="btn btn-ghost !px-3" onClick={() => void onAct(() => apiJson("/api/admin/stock", { method: "POST", body: JSON.stringify({ variantId: v.id, op: "receipt", qty: Number(receiptQty[v.id] || 0), batch:receiptBatch[v.id] || undefined, expiresAt:receiptExpiry[v.id] || undefined }) }), "Приход проведён")}>Приход</button>
                       </div>
+                      {data.mode !== "demo" && <div className="grid grid-cols-2 gap-1"><input className="input" placeholder="Партия" aria-label="Партия прихода" value={receiptBatch[v.id] ?? ""} onChange={e=>setReceiptBatch(old=>({...old,[v.id]:e.target.value}))}/><input type="date" className="input" aria-label="Срок годности прихода" value={receiptExpiry[v.id] ?? ""} onChange={e=>setReceiptExpiry(old=>({...old,[v.id]:e.target.value}))}/></div>}
                       <div className="flex gap-1">
                         <label className="sr-only" htmlFor={`count-${v.id}`}>Фактический остаток для {v.sku}</label>
                         <input id={`count-${v.id}`} type="number" min={0} className="input !w-24" placeholder="Факт" value={countQty[v.id] ?? ""} onChange={(e) => setCountQty((s) => ({ ...s, [v.id]: e.target.value }))} />
@@ -344,116 +351,76 @@ function StockTab({ data, onAct }: { data: Overview; onAct: (fn: () => Promise<u
   );
 }
 
-function CatalogTab({ data, onAct }: { data: Overview; onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
-  const [edits, setEdits] = useState<Record<string, { name?: string; kcal?: string; protein?: string; fat?: string; carbs?: string; composition?: string }>>({});
-  const [prices, setPrices] = useState<Record<string, string>>({});
-  const [newName, setNewName] = useState("");
-  const [newSlug, setNewSlug] = useState("");
-  const [newPrice, setNewPrice] = useState("1500");
-  const [newSku, setNewSku] = useState("");
-  const [newStock, setNewStock] = useState("10");
-  const [uploadMsg, setUploadMsg] = useState<string | null>(null);
+type Action = (fn: () => Promise<unknown>, msg: string) => Promise<void>;
+const categories = [["steaks","Стейки"], ["ground","Фарш и тушение"], ["sausages","Колбасы"], ["offal","Субпродукты"], ["gifts","Наборы"]];
 
-  async function upload(file: File | null) {
-    if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    const res = await fetch("/api/admin/upload", { method: "POST", body: form, credentials: "same-origin" });
-    const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-    setUploadMsg(res.ok ? `Фото сохранено: ${json.url}` : (json.error ?? "Не удалось загрузить фото"));
-  }
-
+function CatalogTab({ data, role, onAct }: { data: Overview; role: string; onAct: Action }) {
+  const [draft, setDraft] = useState({ name: "", slug: "", categorySlug: "steaks", sku: "", weightGrams: "", label: "", priceRub: "", onHand: "0" });
   return (
-    <section className="mt-6 space-y-6" aria-label="Каталог">
+    <section className="mt-6 space-y-5" aria-label="Каталог">
       <div className="card p-5">
-        <h3 className="font-bold">Редактирование товаров и КБЖУ</h3>
-        <div className="mt-4 space-y-6">
-          {data.products.map((p) => (
-            <div key={p.id} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-              <p className="font-semibold">{p.name} <span className="text-sm font-normal text-ink2">/{p.slug}</span></p>
-              <div className="mt-3 grid gap-3 md:grid-cols-4">
-                <div className="md:col-span-2">
-                  <label htmlFor={`pname-${p.id}`} className="field-label">Название</label>
-                  <input id={`pname-${p.id}`} className="input" defaultValue={p.name} onChange={(e) => setEdits((s) => ({ ...s, [p.id]: { ...s[p.id], name: e.target.value } }))} />
-                </div>
-                <div>
-                  <label htmlFor={`pkcal-${p.id}`} className="field-label">Ккал / 100 г</label>
-                  <input id={`pkcal-${p.id}`} type="number" className="input" defaultValue={p.kcalPer100g} onChange={(e) => setEdits((s) => ({ ...s, [p.id]: { ...s[p.id], kcal: e.target.value } }))} />
-                </div>
-                <div>
-                  <label htmlFor={`pprot-${p.id}`} className="field-label">Белок / 100 г</label>
-                  <input id={`pprot-${p.id}`} type="number" step="0.1" className="input" defaultValue={p.proteinPer100g} onChange={(e) => setEdits((s) => ({ ...s, [p.id]: { ...s[p.id], protein: e.target.value } }))} />
-                </div>
-                <div>
-                  <label htmlFor={`pfat-${p.id}`} className="field-label">Жир / 100 г</label>
-                  <input id={`pfat-${p.id}`} type="number" step="0.1" className="input" defaultValue={p.fatPer100g} onChange={(e) => setEdits((s) => ({ ...s, [p.id]: { ...s[p.id], fat: e.target.value } }))} />
-                </div>
-                <div>
-                  <label htmlFor={`pcarbs-${p.id}`} className="field-label">Углеводы / 100 г</label>
-                  <input id={`pcarbs-${p.id}`} type="number" step="0.1" className="input" defaultValue={p.carbsPer100g} onChange={(e) => setEdits((s) => ({ ...s, [p.id]: { ...s[p.id], carbs: e.target.value } }))} />
-                </div>
-                <div className="md:col-span-2">
-                  <label htmlFor={`pcomp-${p.id}`} className="field-label">Состав</label>
-                  <input id={`pcomp-${p.id}`} className="input" defaultValue={p.composition} onChange={(e) => setEdits((s) => ({ ...s, [p.id]: { ...s[p.id], composition: e.target.value } }))} />
-                </div>
-              </div>
-              <div className="mt-2 flex flex-wrap items-end gap-2">
-                {p.variants.map((v) => (
-                  <div key={v.id} className="flex items-end gap-1">
-                    <div>
-                      <label htmlFor={`price-${v.id}`} className="field-label">{v.label} · {v.sku}, ₽</label>
-                      <input id={`price-${v.id}`} type="number" className="input !w-28" defaultValue={v.priceRub} onChange={(e) => setPrices((s) => ({ ...s, [v.id]: e.target.value }))} />
-                    </div>
-                  </div>
-                ))}
-                <button type="button" className="btn btn-dark" onClick={() => void onAct(() => {
-                  const e = edits[p.id] ?? {};
-                  const variant = p.variants[0];
-                  return apiJson("/api/admin/products", {
-                    method: "PATCH",
-                    body: JSON.stringify({
-                      productId: p.id,
-                      name: e.name ?? p.name,
-                      kcalPer100g: e.kcal ? Number(e.kcal) : p.kcalPer100g,
-                      proteinPer100g: e.protein ? Number(e.protein) : p.proteinPer100g,
-                      fatPer100g: e.fat ? Number(e.fat) : p.fatPer100g,
-                      carbsPer100g: e.carbs ? Number(e.carbs) : p.carbsPer100g,
-                      composition: e.composition ?? p.composition,
-                      variantId: variant?.id,
-                      priceRub: variant && prices[variant.id] ? Number(prices[variant.id]) : variant?.priceRub
-                    })
-                  });
-                }, "Товар сохранён")}>Сохранить товар</button>
-              </div>
-            </div>
-          ))}
+        <h3 className="font-bold">Создать черновик</h3>
+        <p className="my-2 text-sm text-ink2">Заполните артикул, фасовку и цену. Черновик не попадёт в рабочий каталог до отдельного подтверждения владельцем.</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {([["name","Название"],["slug","URL-slug (латиница)"],["sku","Артикул"],["weightGrams","Масса, г"],["label","Название фасовки"],["priceRub","Цена, ₽"],["onHand","Начальный остаток"]] as const).map(([key,label]) => <label key={key} className="field-label">{label}<input className="input" value={draft[key]} onChange={(e) => setDraft((old) => ({...old,[key]:e.target.value}))} /></label>)}
+          <label className="field-label">Категория<select className="input" value={draft.categorySlug} onChange={(e) => setDraft((old) => ({...old,categorySlug:e.target.value}))}>{categories.map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         </div>
+        <button className="btn btn-accent mt-3" type="button" onClick={() => void onAct(() => apiJson("/api/admin/products", {method:"POST",body:JSON.stringify({...draft, weightGrams:Number(draft.weightGrams), priceRub:Number(draft.priceRub), onHand:Number(draft.onHand)})}),"Черновик создан")}>Создать</button>
       </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="card p-5">
-          <h3 className="font-bold">Новый товар</h3>
-          <div className="mt-4 grid gap-3">
-            <div><label htmlFor="new-name" className="field-label">Название</label><input id="new-name" className="input" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Стейк из оленины" /></div>
-            <div><label htmlFor="new-slug" className="field-label">Slug (латиница)</label><input id="new-slug" className="input" value={newSlug} onChange={(e) => setNewSlug(e.target.value)} placeholder="new-steak" /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><label htmlFor="new-price" className="field-label">Цена, ₽</label><input id="new-price" type="number" className="input" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} /></div>
-              <div><label htmlFor="new-stock" className="field-label">Остаток</label><input id="new-stock" type="number" className="input" value={newStock} onChange={(e) => setNewStock(e.target.value)} /></div>
-            </div>
-            <div><label htmlFor="new-sku" className="field-label">Артикул</label><input id="new-sku" className="input" value={newSku} onChange={(e) => setNewSku(e.target.value)} placeholder="OL-NEW-500" /></div>
-            <button type="button" className="btn btn-accent" onClick={() => void onAct(() => apiJson("/api/admin/products", { method: "POST", body: JSON.stringify({ name: newName, slug: newSlug, categorySlug: "steaks", priceRub: Number(newPrice), onHand: Number(newStock), sku: newSku }) }), "Товар создан")}>Создать товар</button>
-          </div>
-        </div>
-        <div className="card p-5">
-          <h3 className="font-bold">Загрузка фото товара</h3>
-          <p className="mt-1 text-sm text-ink2">Изображение конвертируется в WebP (до 1600 px) и сохраняется в public/uploads.</p>
-          <label htmlFor="media-upload" className="field-label mt-4">Файл изображения</label>
-          <input id="media-upload" type="file" accept="image/*" className="input" onChange={(e) => void upload(e.target.files?.[0] ?? null)} />
-          {uploadMsg && <p className="mt-3 text-sm" role="status">{uploadMsg}</p>}
-        </div>
-      </div>
+      {data.products.map((product) => <ProductEditor key={product.id} product={product} owner={role === "OWNER"} onAct={onAct}/>)}
     </section>
   );
+}
+
+function ProductEditor({ product, owner, onAct }: { product: Product; owner: boolean; onAct: Action }) {
+  const [form, setForm] = useState(product);
+  const [stock, setStock] = useState<Record<string,string>>({});
+  const [uploadMessage, setUploadMessage] = useState("");
+  const [newVariant,setNewVariant]=useState({label:"",sku:"",weightGrams:"",priceRub:""});
+  useEffect(() => { setForm(product); setStock({}); }, [product]);
+  const change = <K extends keyof Product>(key: K, value: Product[K]) => setForm((old) => ({...old,[key]:value}));
+  async function upload(file?: File) {
+    if (!file) return;
+    setUploadMessage("Загрузка…");
+    try {
+      const body = new FormData(); body.append("file",file);
+      const response = await fetch("/api/admin/upload", {method:"POST",headers:{"x-csrf-token":csrfToken()},body});
+      const data = await response.json() as {url?:string; error?:string};
+      if (!response.ok || !data.url) throw new Error(data.error ?? "Не удалось загрузить фото");
+      change("imageUrl",data.url); setUploadMessage("Фото загружено. Сохраните карточку.");
+    } catch(e) {setUploadMessage(e instanceof Error ? e.message : "Ошибка загрузки");}
+  }
+  function save(approve: boolean) {
+    const { id, name, categorySlug, shortDescription, description, composition, origin, storageTemp, shelfLifeDays, kcalPer100g, proteinPer100g, fatPer100g, carbsPer100g, sourceNote, imageUrl, imageSource, popular, variants } = form;
+    return onAct(() => apiJson("/api/admin/products",{method:"PATCH",body:JSON.stringify({
+      productId:id,name,categorySlug,shortDescription,description,composition,origin,storageTemp,shelfLifeDays: shelfLifeDays || undefined,
+      kcalPer100g,proteinPer100g,fatPer100g,carbsPer100g,sourceNote,imageUrl,imageSource,popular,approve,
+      variants:variants.map((v)=>({id:v.id,label:v.label,sku:v.sku,weightGrams:v.weightGrams,priceRub:v.priceRub,batch:v.batch || undefined,expiresAt:v.expiresAt || undefined,confirmedOnHand: stock[v.id] === undefined || stock[v.id] === "" ? undefined : Number(stock[v.id])}))
+    })}),approve ? "Карточка подтверждена" : "Черновик сохранён");
+  }
+  return <details className="card p-5"><summary className="cursor-pointer text-lg font-bold">{product.name} <span className={product.approvedAt ? "text-success text-sm" : "text-accent text-sm"}>{product.approvedAt ? "Проверен" : "Черновик"}</span></summary>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      {([["name","Название"],["shortDescription","Краткое описание"],["origin","Происхождение сырья"],["storageTemp","Хранение"],["sourceNote","Источник характеристик (этикетка, партия, дата)"],["imageSource","Автор фото и права"]] as const).map(([key,label]) => <label key={key} className="field-label">{label}<input className="input" value={form[key] ?? ""} onChange={(e) => change(key,e.target.value)}/></label>)}
+      {([["description","Описание"],["composition","Состав"]] as const).map(([key,label]) => <label key={key} className="field-label">{label}<textarea rows={4} className="input" value={form[key]} onChange={(e) => change(key,e.target.value)}/></label>)}
+      {([["shelfLifeDays","Срок хранения, дней"],["kcalPer100g","Ккал / 100 г"],["proteinPer100g","Белки / 100 г"],["fatPer100g","Жиры / 100 г"],["carbsPer100g","Углеводы / 100 г"]] as const).map(([key,label]) => <label key={key} className="field-label">{label}<input type="number" min={0} step="any" className="input" value={form[key]} onChange={(e) => change(key,Number(e.target.value))}/></label>)}
+      <label className="field-label">Реальное фото (JPEG, PNG, WebP)<input type="file" accept="image/jpeg,image/png,image/webp" className="input" onChange={(e) => void upload(e.target.files?.[0])}/>{form.imageUrl && <span className="text-xs break-all">{form.imageUrl}</span>}<span role="status">{uploadMessage}</span></label>
+    </div>
+    <h4 className="mt-5 font-bold">Фасовки и остатки</h4>
+    {form.variants.map((variant,index) => <div key={variant.id} className="mt-2 rounded-lg border border-line p-3 grid sm:grid-cols-4 gap-2">
+      {([["label","Фасовка"],["sku","SKU"],["weightGrams","Вес, г"],["priceRub","Цена, ₽"]] as const).map(([key,label]) => <label key={key} className="field-label">{label}<input className="input" value={variant[key]} type={key === "priceRub" || key === "weightGrams" ? "number" : "text"} onChange={(e) => change("variants",form.variants.map((v,i) => i === index ? {...v,[key]:key === "priceRub" || key === "weightGrams" ? Number(e.target.value) : e.target.value} : v))}/></label>)}
+      <label className="field-label">Партия<input className="input" value={variant.batch ?? ""} onChange={(e)=>change("variants",form.variants.map((v,i)=>i===index?{...v,batch:e.target.value}:v))}/></label>
+      <label className="field-label">Годен до<input type="date" className="input" value={variant.expiresAt ?? ""} onChange={(e)=>change("variants",form.variants.map((v,i)=>i===index?{...v,expiresAt:e.target.value}:v))}/></label>
+      <label className="field-label">Подтверждённый остаток<input type="number" min={0} className="input" placeholder={String(variant.onHand)} value={stock[variant.id] ?? ""} onChange={(e) => setStock((old) => ({...old,[variant.id]:e.target.value}))}/></label>
+    </div>)}
+    <div className="mt-5 border-t border-line pt-4">
+      <h4 className="font-bold">Добавить фасовку</h4>
+      <p className="mt-1 text-sm text-ink2">Создаёт черновую фасовку с нулевым остатком и снимает подтверждение карточки.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-4">{([["label","Фасовка"],["sku","Артикул"],["weightGrams","Масса, г"],["priceRub","Цена, ₽"]] as const).map(([key,label])=><label key={key} className="field-label">{label}<input className="input" value={newVariant[key]} onChange={e=>setNewVariant(prev=>({...prev,[key]:e.target.value}))}/></label>)}</div>
+      <button className="btn btn-dark mt-3" type="button" onClick={()=>void onAct(()=>apiJson("/api/admin/variants",{method:"POST",body:JSON.stringify({...newVariant,productId:product.id,weightGrams:Number(newVariant.weightGrams),priceRub:Number(newVariant.priceRub)})}),"Фасовка создана")}>Добавить фасовку</button>
+    </div>
+    <p className="mt-3 text-sm text-ink2">Любое изменение карточки требует повторной проверки. Остатки склада можно менять отдельно.</p>
+    <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn btn-ghost" onClick={() => void save(false)}>Сохранить как черновик</button>{owner && <button type="button" className="btn btn-accent" onClick={() => void save(true)}>Подтвердить данные и опубликовать</button>}</div>
+  </details>;
 }
 
 function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
@@ -520,24 +487,12 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
             </div>
           </div>
           <div className="border-t border-line pt-4">
-            <h4 className="font-bold">Оплата: ЮKassa и режимы</h4>
-            <div className="mt-3 grid gap-3">
-              <div>
-                <label htmlFor="set-payment-mode" className="field-label">Режим оплаты</label>
-                <select id="set-payment-mode" className="input" value={form.paymentMode} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, paymentMode: e.target.value as Settings["paymentMode"] }))}>
-                  <option value="demo">Демо (без ключей, PAYMENT_MODE=demo)</option>
-                  <option value="yookassa">ЮKassa live — карты, СБП, SberPay, T-Pay</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="set-yk-shop" className="field-label">ЮKassa Shop ID</label>
-                <input id="set-yk-shop" className="input" value={form.yookassaShopId} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, yookassaShopId: e.target.value }))} />
-              </div>
-              <div>
-                <label htmlFor="set-yk-secret" className="field-label">ЮKassa секретный ключ</label>
-                <input id="set-yk-secret" type="password" className="input" placeholder={form.yookassaSecretKey ? "Задан — оставьте «***», чтобы не менять" : "Секретный ключ магазина"} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, yookassaSecretKey: e.target.value }))} />
-                <p className="mt-1 text-xs text-ink2">Ключ можно также задать в `.env`: `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `PAYMENT_MODE=yookassa`.</p>
-              </div>
+            <h4 className="font-bold">Оплата и запуск</h4>
+            <p className="text-sm text-ink2">Режим: {data.mode}; оплата: {s.paymentMode}. Ключи платёжной системы и токены задаются только в окружении сервера.</p>
+            <div className="mt-3 space-y-3">
+              {([["legalOffer","Проверенная оферта"],["legalPrivacy","Политика конфиденциальности"],["legalConsent","Согласие на обработку данных"],["legalDelivery","Условия доставки и возврата"],["deliveryPolicy","Правила согласования маршрута, упаковки и холодовой цепи"]] as const).map(([key,label]) => <label key={key} className="field-label">{label}<textarea rows={5} className="input" value={form[key] ?? ""} disabled={!isOwner} onChange={(e) => setForm((f) => ({...f,[key]:e.target.value}))}/></label>)}
+              <ul className="text-sm space-y-1 text-accent">{data.launchChecklist.map((issue) => <li key={issue}>• {issue}</li>)}</ul>
+              <label className="flex gap-3 text-sm"><input type="checkbox" checked={Boolean(form.launchApproved)} disabled={!isOwner} onChange={(e) => setForm((f) => ({...f,launchApproved:e.target.checked}))}/>Владелец проверил реквизиты, тексты, правила доставки и готовность магазина. В режиме preview приём заказов останется выключен.</label>
             </div>
           </div>
           <div className="border-t border-line pt-4">
@@ -566,7 +521,7 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
       <div className="card p-5">
         <h3 className="flex items-center gap-2 font-bold"><Users size={19} strokeWidth={1.5} aria-hidden />Сотрудники</h3>
         <ul className="mt-3 space-y-2 text-sm">
-          {data.admins.map((a) => <li key={a.email}><strong>{a.name}</strong> · {a.email} · {a.role}</li>)}
+          {data.admins.map((a) => <li key={a.email} className="flex items-center justify-between gap-2"><span><strong>{a.name}</strong> · {a.email} · {a.role}</span>{isOwner && a.role === "MANAGER" && <button type="button" className="btn btn-ghost !px-3" onClick={()=>{if(window.confirm("Отозвать доступ сотрудника?"))void onAct(()=>apiJson("/api/admin/staff",{method:"DELETE",body:JSON.stringify({email:a.email})}),"Доступ отозван");}}>Отозвать доступ</button>}</li>)}
         </ul>
         {isOwner ? (
           <div className="mt-5 grid gap-3">
@@ -574,17 +529,17 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
             <div><label htmlFor="staff-name" className="field-label">Имя</label><input id="staff-name" className="input" value={staff.name} onChange={(e) => setStaff((v) => ({ ...v, name: e.target.value }))} /></div>
             <div><label htmlFor="staff-role" className="field-label">Роль</label>
               <select id="staff-role" className="input" value={staff.role} onChange={(e) => setStaff((v) => ({ ...v, role: e.target.value as "OWNER" | "MANAGER" }))}>
-                <option value="MANAGER">Менеджер</option><option value="OWNER">Владелец</option>
+                <option value="MANAGER">Менеджер</option>
               </select>
             </div>
-            <div><label htmlFor="staff-pass" className="field-label">Пароль (от 8 символов)</label><input id="staff-pass" type="password" className="input" value={staff.password} onChange={(e) => setStaff((v) => ({ ...v, password: e.target.value }))} /></div>
+            <div><label htmlFor="staff-pass" className="field-label">Пароль (от 16 символов)</label><input id="staff-pass" type="password" className="input" value={staff.password} onChange={(e) => setStaff((v) => ({ ...v, password: e.target.value }))} /></div>
             <button type="button" className="btn btn-dark" onClick={() => void onAct(() => apiJson("/api/admin/staff", { method: "POST", body: JSON.stringify(staff) }), "Сотрудник создан")}>Добавить сотрудника</button>
           </div>
         ) : <p className="mt-3 text-sm text-ink2">Создавать сотрудников может только владелец.</p>}
-        <PickupPointsBlock points={data.pickupPoints} onAct={onAct} />
+        <PickupPointsBlock points={data.pickupPoints} owner={isOwner} onAct={onAct} />
         <div className="mt-6 border-t border-line pt-4">
           <h4 className="font-bold">Юридические страницы</h4>
-          <p className="mt-1 text-sm text-ink2">Шаблоны оферты, политики и доставки лежат в базе (таблица Page) и помечены плашкой «Проверьте у юриста». Редактируйте их в CMS-разделе продакшена.</p>
+          <p className="mt-1 text-sm text-ink2">Юридические тексты редактируются в этом разделе. Не публикуйте непроверенные шаблоны.</p>
           <p className="mt-2 text-sm">
             <Link href="/offer" className="font-semibold text-accent hover:underline">Оферта</Link> ·{" "}
             <Link href="/privacy" className="font-semibold text-accent hover:underline">Конфиденциальность</Link> ·{" "}
@@ -644,16 +599,17 @@ function PromosTab({ onAct }: { onAct: (fn: () => Promise<unknown>, msg: string)
 }
 
 
-function PickupPointsBlock({ points, onAct }: { points: PickupPoint[]; onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
+function PickupPointsBlock({ points, owner, onAct }: { points: PickupPoint[]; owner: boolean; onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
   const [form, setForm] = useState({ city: "Воркута", name: "", address: "", note: "", active: true });
   return (
     <div className="mt-6 border-t border-line pt-4">
       <h4 className="font-bold">Пункты выдачи и самовывоза</h4>
-      <p className="mt-1 text-sm text-ink2">Новые города добавляются здесь без кода. Неактивные шаблоны (Сыктывкар, Москва, Санкт-Петербург) включаются одной кнопкой.</p>
+      <p className="mt-1 text-sm text-ink2">Новые города добавляются здесь без кода. Рабочие адреса должны быть подтверждены владельцем.</p>
       <ul className="mt-3 space-y-2 text-sm">
         {[...points].sort((a, b) => a.sort - b.sort).map((p) => (
           <li key={p.id} className="flex items-center justify-between gap-3 border-b border-line pb-2">
             <span><strong>{p.city}</strong> — {p.name} <span className="text-ink2">· {p.address}</span> {!p.active && <span className="font-semibold text-accent">(выключена)</span>}</span>
+            {owner && <button type="button" className="btn btn-ghost !px-3" onClick={() => void onAct(() => apiJson("/api/admin/pickup-points",{method:"PATCH",body:JSON.stringify({id:p.id,active:p.active,approved:!p.approved})}), p.approved ? "Подтверждение снято" : "Адрес подтверждён")}>{p.approved ? "Снять проверку" : "Подтвердить адрес"}</button>}
             <button
               type="button"
               className="btn btn-ghost shrink-0 !px-3"

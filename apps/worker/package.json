@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@venison/core": "*",
-    "node-cron": "3.0.3"
+    "node-cron": "4.7.0"
   },
   "devDependencies": {
     "@types/node": "22.18.0",

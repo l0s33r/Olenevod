@@ -10,3 +10,7 @@ coverage
 apps/web/public/uploads
 **/*.tsbuildinfo
 backups
+
+data
+*.sqlite
+*.sqlite-*

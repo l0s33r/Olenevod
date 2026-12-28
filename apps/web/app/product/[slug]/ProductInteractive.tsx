@@ -7,12 +7,13 @@ import { formatPrice, normalizePhone } from "@venison/core/pricing";
 import type { Product } from "@venison/core/types";
 import { useCart } from "@/lib/cart";
 
-export function ProductInteractive({ product }: { product: Product }) {
+export function ProductInteractive({ product, demo = true }: { product: Product; demo?: boolean }) {
   const router = useRouter();
   const { add, items } = useCart();
   const [variantId, setVariantId] = useState(product.variants[0]?.id ?? "");
   const [qty, setQty] = useState(1);
   const [waitlistPhone, setWaitlistPhone] = useState("");
+  const [agreePd, setAgreePd] = useState(false);
   const [waitlistMsg, setWaitlistMsg] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
 
@@ -39,15 +40,16 @@ export function ProductInteractive({ product }: { product: Product }) {
 
   async function joinWaitlist(e: React.FormEvent) {
     e.preventDefault();
+    if (!demo && !agreePd) { setWaitlistMsg("Подтвердите согласие на обработку данных."); return; }
     const phone = normalizePhone(waitlistPhone);
     if (!phone) { setWaitlistMsg("Укажите телефон в формате +7 …"); return; }
     const res = await fetch("/api/waitlist", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ variantId, phone })
+      body: JSON.stringify({ variantId, phone, agreePd: demo || agreePd })
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string };
-    setWaitlistMsg(res.ok ? "Готово: напишем и позвоним, как только товар появится." : (data.error ?? "Не удалось оставить заявку"));
+    setWaitlistMsg(res.ok ? "Готово: заявка сохранена." : (data.error ?? "Не удалось оставить заявку"));
     if (res.ok) router.refresh();
   }
 
@@ -107,9 +109,10 @@ export function ProductInteractive({ product }: { product: Product }) {
           <form onSubmit={joinWaitlist} className="mt-4 flex flex-wrap gap-2">
             <label htmlFor="waitlist-phone" className="sr-only">Телефон для уведомления</label>
             <input id="waitlist-phone" type="tel" autoComplete="tel" inputMode="tel" value={waitlistPhone} onChange={(e) => setWaitlistPhone(e.target.value)} placeholder="+7 (___) ___-__-__" className="input max-w-[260px]" />
+            {!demo && <label className="flex w-full items-start gap-2 text-xs"><input type="checkbox" checked={agreePd} onChange={(event) => setAgreePd(event.target.checked)} />Согласен с условиями обработки данных</label>}
             <button type="submit" className="btn btn-dark"><Bell size={18} strokeWidth={1.5} aria-hidden />Сообщить о появлении</button>
           </form>
-          <p className="mt-2 text-xs text-ink2">Телефон используем только чтобы сообщить о поступлении товара; хранится на сервере в России (<a className="underline" href="/consent" target="_blank" rel="noreferrer">согласие</a>).</p>
+          <p className="mt-2 text-xs text-ink2">Телефон используется для обработки заявки; условия хранения и обработки указаны в документе (<a className="underline" href="/consent" target="_blank" rel="noreferrer">согласие</a>).</p>
           {waitlistMsg && <p className="mt-3 text-sm" role="status">{waitlistMsg}</p>}
         </div>
       )}

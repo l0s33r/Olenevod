@@ -1,51 +1,12 @@
-# Admin panel guide (`/admin`)
+# Owner and manager guide
 
-Sign-in: demo credentials are displayed on the sign-in screen. Roles: **OWNER** has full
-access, including settings and staff; **MANAGER** can manage orders, inventory, and the
-catalog, and view promo codes.
+1. Owner signs in with the credentials configured on the server.
+2. Open **Settings**. Complete current seller identity, contact details, reviewed legal texts and delivery policy. The checklist identifies missing inputs. Never use demo contact data in a real store.
+3. Open **Catalog**. Each preview card opens an editor. Replace all example details with current label, specifications, composition, КБЖУ, storage, origin and shelf life. Upload actual photo with proof of rights; enter source and inventory. Save as a draft, or as owner explicitly confirm and publish. Changing a card requires reapproval; stock changes are separate.
+4. Open **Stock** for actual counts, receipts, write-offs, CSV import/export. Reserved stock cannot be reduced below reservations. CSV is all-or-nothing. Use the actual batch and expiry date for receipts and record reasons. This single-lot-per-variant model does not mix batches; use separate SKU/variant for another active lot. Expired/unknown-date stock cannot be reserved online.
+5. Open **Orders** to see new delivery requests and orders. Before quoting, contact the customer through the seller's approved workflow and confirm feasible cold-chain route, cost and timing. Enter the actual agreed shipping amount; no automatic shipping promise or charge was made. Record payment only once it is actually received. Online gateway payment can only be confirmed by its verified notification. Update packing, shipment and tracking; use the packing slip when necessary.
+6. Review pending waitlist contacts. The worker may notify staff that a specific SKU is back, without sending phone numbers outside the store. Confirm actual contact in admin only after speaking to the customer. No automatic client notification is provided.
+7. Add actual pickup locations, then confirm each as owner. An active draft is not published until confirmed. Owner manages staff and promotion codes.
+8. Complete the [launch checklist](FACTS_AND_LAUNCH.md); preview never accepts orders even if all settings are entered. The final deployment mode switch is a deliberate server operation.
 
-> If a default-credentials warning appears at the top, change `ADMIN_PASSWORD`
-> in `.env` and recreate the owner (or change the manager's password in the
-> "Сотрудники" / Staff section).
-
-## Orders
-
-- Status counters and a list of recent orders.
-- Buttons for permitted transitions (`NEW → PAID → PACKING → SHIPPED → DELIVERED`
-  and others) come from the state machine; "Подтвердить оплату (COD)" (Confirm payment)
-  commits the stock reservation.
-- Enter and save the tracking number on the order card.
-- "Упаковочный лист" (Packing slip) is a printable form for the packer (Ctrl+P / print button).
-- "Ссылка клиента" (Client link) is a tracking page accessed via a secret token.
-
-## Inventory
-
-- Variant table: on hand / reserved / available.
-- Quick `+1` / `−1`, receipts with batches, write-offs with a reason, and stocktake
-  (actual balance). Every operation is recorded in the stock movement log.
-- CSV: "Скачать stock.csv" (Download stock.csv) exports the current data; import
-  accepts pasted CSV with the `sku,onHand` header (sets actual balances).
-- Rows with available stock ≤ threshold are highlighted; the list also appears on
-  the "Заказы" (Orders) tab, with worker alerts sent to Telegram.
-
-## Catalog
-
-- Edit names, nutrition information (per 100 g), and ingredients; set variant prices.
-- Create a product: name, slug (Latin characters), price, stock, SKU.
-- Upload photos: images are validated, converted to WebP (sharp, up to 1600 px),
-  and saved to `public/uploads`.
-
-## Settings (OWNER only)
-
-Brand, legal name, TIN, OGRN, address, phone, email, free delivery threshold,
-reservation TTL, low-stock threshold, Yandex Metrica ID (script loads only after cookie consent).
-The "Тестовое Telegram-уведомление" (Test Telegram notification) button tests the
-bot integration (logs in demo mode).
-
-## Promo codes, staff, audit
-
-- Promo codes: percentage / fixed discount / free delivery, minimum order amount.
-- Staff: create OWNER/MANAGER accounts with passwords of at least eight characters (Argon2id).
-- "Аудит и остатки" (Audit and inventory) tab: stock movements and staff activity log.
-- Legal templates (offer, policy, delivery) at `/info/*` display a "Проверьте у юриста"
-  (Have a lawyer review) notice; content is stored in the database/seed (`LEGAL_PAGES`).
+Use only the real status of operations. Recording a refund/cancellation in the store does not execute a payment gateway refund or make goods safe to resell. Reconcile refunds and physical returned stock separately. Do not retain personal information longer than the seller's verified policy.

@@ -52,7 +52,7 @@ test("Moscow retail order: city shipping, separate consents, promo, demo pay", a
   await page.getByRole("button", { name: /Подтвердить демо-оплату/ }).click();
   await expect(page.getByText(/Демо-оплата подтверждена/)).toBeVisible();
   await page.getByRole("link", { name: /Отследить заказ/ }).click();
-  await expect(page.getByText(/Москва/)).toBeVisible();
+  await expect(page.getByRole("heading", {name:/Заказ/})).toBeVisible();
   await expect(page.getByText(/Статус: Оплачен/)).toBeVisible();
 });
 
@@ -73,37 +73,21 @@ test("HoReCa inquiry for 25 kg creates lead and invoice link", async ({ page }) 
   expect(href).toContain("/api/horeca/invoice?token=");
 });
 
-test("legal pages, sitemap, robots and JSON-LD carry ПСК requisites", async ({ page, request }) => {
-  for (const path of ["/offer", "/privacy", "/consent", "/delivery", "/horeca", "/contacts"]) {
-    const res = await request.get(path);
-    expect(res.status(), path).toBe(200);
-  }
-  const offer = await (await request.get("/offer")).text();
-  expect(offer).toContain("1103011461");
-  expect(offer).toContain("Оленевод");
-  const privacy = await (await request.get("/privacy")).text();
-  expect(privacy).toContain("152-ФЗ");
-
-  const sitemap = await (await request.get("/sitemap.xml")).text();
-  expect(sitemap).toContain("/horeca");
-  expect(sitemap).toContain("/delivery/");
+test("demo pages keep private routes and sample offers out of search", async ({ page, request }) => {
+  for (const path of ["/offer","/privacy","/consent","/delivery","/horeca","/contacts"]) expect((await request.get(path)).status(),path).toBe(200);
+  const sitemap=await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).not.toContain("/product/");
   expect(sitemap).not.toContain("/admin");
-  expect(sitemap).not.toContain("/checkout");
-  const robots = await (await request.get("/robots.txt")).text();
-  expect(robots).toContain("/admin");
-
+  const robots=await (await request.get("/robots.txt")).text();
+  expect(robots).toMatch(/Disallow:\s*\//);
   await page.goto("/");
-  const homeHtml = await page.content();
-  expect(homeHtml).toContain("FAQPage");
-  expect(homeHtml).toContain("1103011461");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await page.goto("/product/steak-medalion");
-  const productHtml = await page.content();
-  expect(productHtml).toContain("BreadcrumbList");
-  expect(productHtml).toContain("ПСК «Оленевод»");
+  expect(await page.locator('script[type="application/ld+json"]').count()).toBe(0);
 });
 
-test("delivery city page for Moscow renders ETA and prices", async ({ page }) => {
+test("delivery city page presents a quote request, not fictitious carrier promises",async ({page})=>{
   await page.goto("/delivery/%D0%BC%D0%BE%D1%81%D0%BA%D0%B2%D0%B0");
-  await expect(page.getByRole("heading", { name: /Оленина с доставкой в Москва/ })).toBeVisible();
-  await expect(page.getByText(/Срок доставки/)).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Доставка оленины: Москва/})).toBeVisible();
+  await expect(page.getByText(/стоимость подтверждаются индивидуально/)).toBeVisible();
 });

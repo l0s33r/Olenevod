@@ -56,3 +56,31 @@ label.field-label { display: block; font-size: 13px; font-weight: 600; margin-bo
   .no-print { display: none !important; }
   body { background: #fff; }
 }
+
+/* Editorial northern market design: paper, deep spruce, oxidized burgundy. */
+:root {
+  --bg: #f8f4ec;
+  --bg-alt: #ece9df;
+  --ink: #242c24;
+  --ink-2: #5b6258;
+  --line: #d6d3c8;
+  --dark: #26372c;
+  --accent: #9a4239;
+  --accent-hover: #783129;
+  --success: #315f42;
+}
+.northern-hero { background: #f8f4ec; }
+.northern-dark { background: #26372c; color: #fff; }
+.display-heading { font-family: Georgia, "Times New Roman", serif; font-size: clamp(3rem, 5.5vw, 5.75rem); font-weight: 400; line-height: .98; letter-spacing: -.055em; color: #26372c; }
+.section-heading { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2rem, 3.4vw, 3.25rem); font-weight: 400; line-height: 1.12; letter-spacing: -.035em; }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--accent); line-height: 1.5; }
+.text-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--accent); min-height: 44px; }
+.text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.category-tile { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; min-height: 192px; padding: 20px 18px; border: 1px solid var(--line); background: #fffdf7; transition: border-color .2s ease; }
+.category-tile:hover { border-color: var(--accent); }
+.card { border-radius: 12px; background: #fffdf9; }
+.btn { border-radius: 8px; }
+.input { border-radius: 7px; }
+@media (min-width: 768px) { .category-tile { padding: 25px 20px; } }
+
+.display { font-family: Georgia, "Times New Roman", serif; font-weight: 400; line-height: 1.06; letter-spacing: -.035em; color: #26372c; }

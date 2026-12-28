@@ -1,10 +1,8 @@
 import type { MetadataRoute } from "next";
 import { siteBase } from "@/lib/seo";
-
+import { commerceEnabled } from "@/lib/store";
+export const dynamic = "force-dynamic";
 export default function robots(): MetadataRoute.Robots {
-  const base = siteBase();
-  return {
-    rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/api", "/cart", "/checkout", "/account"] }],
-    sitemap: `${base}/sitemap.xml`
-  };
+  if (!commerceEnabled()) return { rules: { userAgent: "*", disallow: "/" } };
+  return { rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/api", "/cart", "/checkout", "/account", "/track"] }], sitemap: `${siteBase()}/sitemap.xml` };
 }

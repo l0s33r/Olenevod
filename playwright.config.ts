@@ -45,10 +45,10 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } }
   ],
   webServer: {
-    command: "npm run start -w @venison/web -- -p 3100",
+    command: "npm run start -w @venison/web -- -p 3100 -H 127.0.0.1",
     url: "http://localhost:3100/api/health",
     reuseExistingServer: true,
     timeout: 120000,
-    env: { DEV_CONFIRM_ENABLED: "true" }
+    env: { APP_MODE: "demo", DEV_CONFIRM_ENABLED: "true", DEMO_ANALYTICS_ENABLED:"true" }
   }
 });

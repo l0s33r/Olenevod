@@ -1,193 +1,67 @@
-import { Bot, InputFile, webhookCallback } from "grammy";
+import { Bot } from "grammy";
 import { createServer } from "node:http";
-import { PROMO_CODES, Store, Notifier } from "@venison/core";
-import { BotHandlers, type BotContextLike } from "./handlers.js";
-import type { TgEntityLike } from "./postFormat.js";
-import { buildChannelPost } from "./publish.js";
+import { webhookCallback } from "grammy";
+import { catalogLinks } from "./catalog.js";
+import { Store, isCommercialLive, persistentStorePath, validateRuntimeEnvironment, type Settings } from "@venison/core";
 
+validateRuntimeEnvironment();
 const token = process.env.TELEGRAM_BOT_TOKEN ?? "";
-const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID ?? "";
-const adminIds = (process.env.BOT_ADMIN_IDS ?? "").split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-const webhookSecret = process.env.BOT_WEBHOOK_SECRET ?? "";
-const channelId = process.env.TELEGRAM_CHANNEL ?? "@olenevod_shop";
-const useWebhook = process.env.BOT_MODE === "webhook" && Boolean(webhookSecret);
-
-// Shared pilot store: with DATA_FILE set, web/bot/worker on one host share
-// one JSON snapshot (refresh-if-newer in @venison/core Store). Postgres via
-// packages/db remains the scale-out path when moving beyond one host.
-const store = new Store(undefined, undefined, { persistFile: process.env.DATA_FILE || undefined });
-const notifier = new Notifier(process.env as Record<string, string | undefined>);
-
-const reservationTtl = Number(process.env.RESERVATION_TTL_MINUTES ?? 30);
-const paymentMode: "demo" | "yookassa" =
-  process.env.PAYMENT_MODE === "yookassa" || (process.env.YOOKASSA_SHOP_ID && process.env.YOOKASSA_SECRET_KEY)
-    ? "yookassa"
-    : "demo";
-const handlers = new BotHandlers(store, {
-  adminIds,
-  siteUrl,
-  paymentMode,
-  yookassaEnv: process.env as Record<string, string | undefined>,
-  shippingBoxRub: Number(process.env.SHIPPING_BOX_RUB ?? 350) || 350,
-  shippingPerKgRub: Number(process.env.SHIPPING_PER_KG_RUB ?? 90) || 90,
-  reservationTtlMinutes: Number.isFinite(reservationTtl) && reservationTtl > 0 ? reservationTtl : 30,
-  promos: PROMO_CODES,
-  notifyAdmin: adminChatId ? (text) => notifier.sendTelegram(adminChatId, text).then(() => undefined) : undefined
-});
-
-type GrammyCtx = {
-  from?: { id: number };
-  message?: {
-    text?: string;
-    caption?: string;
-    entities?: TgEntityLike[];
-    caption_entities?: TgEntityLike[];
-    photo?: Array<{ file_id: string }>;
-  };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  reply: (...args: any[]) => Promise<any>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  editMessageText: (...args: any[]) => Promise<any>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  answerCallbackQuery: (...args: any[]) => Promise<any>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  replyWithPhoto: (...args: any[]) => Promise<any>;
-  api: {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    sendPhoto: (chatId: string, photo: string, other?: any) => Promise<{ message_id: number }>;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    sendMessage: (chatId: string, text: string, other?: any) => Promise<{ message_id: number }>;
-  };
-};
-
-function toCtx(ctx: GrammyCtx): BotContextLike {
-  return {
-    fromId: ctx.from?.id ?? 0,
-    reply: async (text, buttons) => {
-      await ctx.reply(text, buttons ? { reply_markup: { inline_keyboard: buttons } } : undefined);
-    },
-    edit: async (text, buttons) => {
-      await ctx.editMessageText(text, buttons ? { reply_markup: { inline_keyboard: buttons } } : undefined);
-    },
-    answerCallback: async (text) => { await ctx.answerCallbackQuery(text); },
-    sendPhoto: async (photo, caption, buttons) => {
-      // grammY requires InputFile for binary uploads — a raw Buffer is rejected.
-      await ctx.replyWithPhoto(new InputFile(Buffer.from(photo)), {
-        caption,
-        reply_markup: buttons ? { inline_keyboard: buttons } : undefined
-      });
-    },
-    requestContact: async (prompt) => {
-      await ctx.reply(prompt, {
-        reply_markup: {
-          keyboard: [[{ text: "Отправить мой номер телефона", request_contact: true }]],
-          one_time_keyboard: true,
-          resize_keyboard: true
-        }
-      });
-    },
-    textEntities: ctx.message?.caption_entities ?? ctx.message?.entities,
-    messageText: ctx.message?.caption ?? ctx.message?.text ?? "",
-    photoFileId: ctx.message?.photo?.at(-1)?.file_id,
-    replyFormatted: async (html, buttons) => {
-      await ctx.reply(html, {
-        parse_mode: "HTML",
-        reply_markup: buttons ? { inline_keyboard: buttons } : undefined
-      });
-    },
-    sendPhotoById: async (fileId, captionHtml, buttons) => {
-      await ctx.replyWithPhoto(fileId, {
-        caption: captionHtml,
-        parse_mode: "HTML",
-        reply_markup: buttons ? { inline_keyboard: buttons } : undefined
-      });
-    },
-    publishPost: async (post) => {
-      const call = buildChannelPost(channelId, post);
-      if (call.method === "sendPhoto") {
-        const r = await ctx.api.sendPhoto(call.chatId, call.photo, call.other);
-        return r.message_id;
-      }
-      const r = await ctx.api.sendMessage(call.chatId, call.text, call.other);
-      return r.message_id;
-    }
-  };
+const site = (process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const store = new Store(undefined, undefined, { persistFile: persistentStorePath() });
+function active(): boolean {
+  const settings = store.getConfiguration<{settings?: Settings}>()?.settings;
+  return !!settings && isCommercialLive(settings);
 }
 
+/** Production messaging is intentionally a narrow adapter. Checkout, pricing,
+ * consent and inventory all have one authoritative web entry point. */
 async function main() {
-  if (!token) {
-    console.warn("[bot] TELEGRAM_BOT_TOKEN is empty — demo mode: bot logic loaded, polling skipped. Set a token to go live.");
-    console.warn("[bot] Handlers are covered by tests with a fake Bot API transport (apps/bot/tests).");
+  if (!token || !active()) {
+    console.log("[bot] disabled: requires an approved live store and a token");
     return;
   }
-
   const bot = new Bot(token);
-
-  // Throttle: at most 5 updates/sec/user (simple in-memory guard).
   const lastSeen = new Map<number, number>();
   bot.use(async (ctx, next) => {
-    const id = ctx.from?.id ?? 0;
+    if (!active() || ctx.chat?.type !== "private") return;
+    const id = ctx.from?.id;
+    if (!id) return;
     const now = Date.now();
-    const last = lastSeen.get(id) ?? 0;
-    if (now - last < 200) return;
+    if (now - (lastSeen.get(id) ?? 0) < 750) return;
+    if (lastSeen.size > 10000) for (const [key, value] of lastSeen) if (now - value > 60000) lastSeen.delete(key);
+    if (lastSeen.size >= 10000 && !lastSeen.has(id)) return;
     lastSeen.set(id, now);
     await next();
   });
-
   bot.command("start", async (ctx) => {
-    const payload = (ctx.match ?? "").trim();
-    await handlers.handleStart(toCtx(ctx as GrammyCtx), payload || undefined);
+    if (!ctx.from) return;
+    const payload = ctx.match.trim();
+    if (payload.startsWith("login_")) {
+      const entry = store.confirmLoginCodeByToken(payload.slice(6), String(ctx.from.id));
+      await ctx.reply(entry ? "Вход подтверждён. Вернитесь на сайт." : "Ссылка недействительна или истекла. Создайте новую на сайте.");
+      return;
+    }
+    await ctx.reply("Здравствуйте! Каталог, заказ и запрос доставки доступны на сайте магазина.", {reply_markup:{inline_keyboard:[[{text:"Каталог",url:site+"/catalog"}],[{text:"Личный кабинет",url:site+"/account"}],[{text:"Доставка",url:site+"/delivery"}]]}});
   });
-  bot.command("orders", async (ctx) => {
-    if (handlers.isStaff(toCtx(ctx as GrammyCtx))) await handlers.staffNewOrders(toCtx(ctx as GrammyCtx));
-    else await handlers.showMyOrders(toCtx(ctx as GrammyCtx));
-  });
-  bot.command("stock", async (ctx) => handlers.staffStock(toCtx(ctx as GrammyCtx)));
-  bot.command("today", async (ctx) => handlers.staffToday(toCtx(ctx as GrammyCtx)));
-  // Helps the owner fill TELEGRAM_ADMIN_CHAT_ID / BOT_ADMIN_IDS from the bot itself.
-  bot.command("id", async (ctx) => {
-    const id = ctx.from?.id ?? 0;
-    console.log(`[bot] /id from chat ${ctx.chat?.id ?? id}`);
-    await ctx.reply(`Ваш Telegram ID: ${ctx.chat?.id ?? id}\nУкажите его в TELEGRAM_ADMIN_CHAT_ID и BOT_ADMIN_IDS.`);
-  });
-  // Channel post composer (admins from BOT_ADMIN_IDS only).
-  bot.command("post", async (ctx) => handlers.startPost(toCtx(ctx as GrammyCtx)));
-  bot.command("cancel", async (ctx) => handlers.cancelPost(toCtx(ctx as GrammyCtx)));
-  bot.on("message:photo", async (ctx) => {
-    await handlers.handlePhoto(toCtx(ctx as GrammyCtx));
-  });
-  bot.on("callback_query:data", async (ctx) => {
-    await handlers.handleCallback(toCtx(ctx as GrammyCtx), ctx.callbackQuery.data);
-  });
-  bot.on("message:contact", async (ctx) => {
-    await handlers.handleContact(toCtx(ctx as GrammyCtx), ctx.message.contact.phone_number);
-  });
-  bot.on("message:text", async (ctx) => {
-    await handlers.handleText(toCtx(ctx as GrammyCtx), ctx.message.text);
-  });
-  bot.catch((err) => console.error("[bot] error:", err.error));
-
-  if (useWebhook) {
-    const port = Number(process.env.BOT_WEBHOOK_PORT ?? 8443);
-    const handle = webhookCallback(bot, "http", { secretToken: webhookSecret });
-    const server = createServer((req, res) => {
-      if (req.url === "/health") { res.writeHead(200).end("ok"); return; }
-      void handle(req, res);
+  bot.command("id", async (ctx) => { if (ctx.from) await ctx.reply("Ваш Telegram ID: " + ctx.from.id); });
+  bot.command("catalog",async(ctx)=>{store.refreshIfNewer();await ctx.reply("Подтверждённые позиции каталога. Актуальные остатки и оформление — на сайте.",{reply_markup:{inline_keyboard:catalogLinks(store.products,site)}});});
+  bot.command("orders", async (ctx) => { await ctx.reply("Заказы в личном кабинете: " + site + "/account"); });
+  bot.on("message:text", async (ctx) => { await ctx.reply("Для заказа откройте сайт: " + site); });
+  bot.catch(() => console.error("[bot] update failed"));
+  if (process.env.BOT_MODE === "webhook") {
+    const handler = webhookCallback(bot,"http",{secretToken: process.env.BOT_WEBHOOK_SECRET});
+    const server = createServer((req,res) => {
+      if (req.url === "/health" && req.method === "GET") {res.writeHead(active()?200:503).end("ok");return;}
+      if (req.url !== "/telegram" || req.method !== "POST" || !active()) {res.writeHead(404).end();return;}
+      void handler(req,res);
     });
-    server.listen(port, () => console.log(`[bot] webhook listening on :${port}`));
+    server.listen(Number(process.env.BOT_WEBHOOK_PORT ?? 8443));
+    const shutdown = () => {server.close();process.exit(0);};
+    process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
   } else {
-    console.log("[bot] polling mode");
+    const shutdown = () => {void bot.stop();};
+    process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
     await bot.start();
   }
-
-  const shutdown = async () => {
-    console.log("[bot] shutting down");
-    try { await bot.stop(); } catch { /* ignore */ }
-    process.exit(0);
-  };
-  process.on("SIGINT", () => void shutdown());
-  process.on("SIGTERM", () => void shutdown());
 }
-
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch(() => {console.error("[bot] startup failed");process.exitCode=1;});

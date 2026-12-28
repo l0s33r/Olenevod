@@ -12,7 +12,7 @@ export async function GET(req: Request) {
 const schema = z.object({
   code: z.string().min(3).max(40),
   type: z.enum(["PERCENT", "FIXED", "FREESHIP"]),
-  value: z.number().int().min(0),
+  value: z.number().int().min(0).max(1000000),
   minOrderRub: z.number().int().min(0).optional(),
   active: z.boolean().default(true)
 });
@@ -22,11 +22,12 @@ export async function POST(req: Request) {
   if (!session) return unauthorized();
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Некорректный промокод" }, { status: 400 });
+  if (parsed.data.type === "PERCENT" && parsed.data.value > 100) return NextResponse.json({ error: "Скидка не может превышать 100%" }, { status: 400 });
   const code = parsed.data.code.toUpperCase();
   if (PROMO_CODES.some((p) => p.code.toUpperCase() === code)) {
     return NextResponse.json({ error: "Промокод уже существует" }, { status: 409 });
   }
-  PROMO_CODES.push({ code, type: parsed.data.type, value: parsed.data.value, minOrderRub: parsed.data.minOrderRub, active: parsed.data.active });
+  PROMO_CODES.push({ code, type: parsed.data.type, value: parsed.data.value, minOrderRub: parsed.data.minOrderRub, active: parsed.data.active, confirmed: true });
   saveServerState();
   addAudit(session.email, "Промокод создан", code);
   return NextResponse.json({ ok: true }, { status: 201 });

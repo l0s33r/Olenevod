@@ -5,20 +5,23 @@ import { CartProvider } from "@/lib/cart";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { CookieBanner } from "@/components/CookieBanner";
-import { getSettings } from "@/lib/store";
+import { getSettings, getMode, commerceEnabled } from "@/lib/store";
+import { safeJsonLd } from "@/lib/seo";
 
+export const dynamic = "force-dynamic";
 export function generateMetadata(): Metadata {
   const s = getSettings();
+  const live = commerceEnabled();
   return {
-    title: `${s.brand} — оленина с доставкой по России`,
-    description: "Стейки, фарш и деликатесы из северного оленя. Доставка в термобоксах по всей России, КБЖУ на каждый товар.",
-    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+    title: `${s.brand} — оленина из Воркуты`,
+    description: "Витрина продукции из оленины. Ассортимент, характеристики и запрос доставки из Воркуты.",
+    metadataBase: new URL(process.env.SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+    robots: { index: live, follow: live },
     openGraph: {
-      title: `${s.brand} — оленина с доставкой по России`,
-      description: "Стейки и деликатесы из оленины в термобоксах по всей России.",
-      locale: "ru_RU",
-      type: "website",
-      images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Оленевод — оленина из Воркуты с доставкой по всей России" }]
+      title: `${s.brand} — оленина из Воркуты`,
+      description: "Каталог оленины из Воркуты; доставка по согласованному маршруту.",
+      locale: "ru_RU", type: "website",
+      images: [{ url: "/concept/hero.webp", width: 1000, height: 563, alt: "Иллюстрация оленины" }]
     },
     icons: { icon: "/favicon.svg", apple: "/icon-192.png" }
   };
@@ -26,34 +29,27 @@ export function generateMetadata(): Metadata {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const s = getSettings();
+  const mode = getMode();
+  const live = commerceEnabled();
   const orgLd = {
-    "@context": "https://schema.org",
-    "@type": ["Organization", "LocalBusiness"],
-    name: s.legalName,
-    brand: s.brand,
-    taxID: s.inn,
-    identifier: s.ogrn,
-    address: {
-      "@type": "PostalAddress",
-      postalCode: "169905",
-      addressCountry: "RU",
-      addressRegion: "Республика Коми",
-      addressLocality: "Воркута",
-      streetAddress: "ул. Оленьсовхозная, д. 8"
-    },
-    geo: { "@type": "GeoCoordinates", latitude: 67.4989, longitude: 64.0423 },
-    email: s.email,
-    telephone: s.phone
+    "@context": "https://schema.org", "@type": "Organization", name: s.legalName,
+    brand: s.brand, taxID: s.inn, identifier: s.ogrn,
+    address: { "@type": "PostalAddress", addressCountry: "RU", streetAddress: s.address },
+    email: s.email, telephone: s.phone
   };
   return (
     <html lang="ru">
       <body>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-3">Перейти к содержанию</a>
+        {live && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(orgLd) }} />}
         <CartProvider>
           <Header brand={s.brand} />
-          <main>{children}</main>
+          {!live && <p className="border-b border-[#c8cfc3] bg-[#e7ecdf] px-4 py-2 text-center text-xs font-medium text-[#29452d]" role="status">
+            {mode === "demo" ? "Демо-режим · тестовый каталог и заказы, без реальной оплаты. Не вводите реальные персональные данные." : "Предварительная витрина · продажи закрыты до проверки владельцем."}
+          </p>}
+          <main id="main-content">{children}</main>
           <Footer />
-          <CookieBanner metrikaId={s.yandexMetrikaId} googleId={s.googleAnalyticsId} />
+          <CookieBanner metrikaId={mode === "demo" && process.env.DEMO_ANALYTICS_ENABLED === "true" ? s.yandexMetrikaId : ""} googleId={mode === "demo" && process.env.DEMO_ANALYTICS_ENABLED === "true" ? s.googleAnalyticsId : ""} />
         </CartProvider>
       </body>
     </html>

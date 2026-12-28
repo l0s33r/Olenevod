@@ -36,14 +36,22 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: true, point }, { status: 201 });
 }
 
-const patchSchema = z.object({ id: z.string().min(1), active: z.boolean() });
+const patchSchema = z.object({ id: z.string().min(1), active: z.boolean(), approved: z.boolean().optional() });
 
 export async function PATCH(req: Request) {
   const session = await requireAdmin(req);
   if (!session) return unauthorized();
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
-  const point = getStore().setPickupPointActive(parsed.data.id, parsed.data.active);
+  if (parsed.data.approved !== undefined && session.role !== "OWNER") return NextResponse.json({ error: "Точку подтверждает владелец." }, { status: 403 });
+  const store = getStore();
+  const point = store.transaction(() => {
+    const entry = store.pickupPoints.find((p) => p.id === parsed.data.id);
+    if (!entry) return undefined;
+    entry.active = parsed.data.active;
+    if (parsed.data.approved !== undefined) entry.approved = parsed.data.approved;
+    return structuredClone(entry);
+  });
   if (!point) return NextResponse.json({ error: "Точка не найдена" }, { status: 404 });
   addAudit(session.email, point.active ? "Точка выдачи включена" : "Точка выдачи выключена", point.address);
   return NextResponse.json({ ok: true, point });

@@ -7,7 +7,7 @@ import { useCart } from "@/lib/cart";
 import { deliveryPrice, etaLabel, formatPrice } from "@venison/core/pricing";
 import { DELIVERY_ZONES } from "@venison/core/seed-data";
 
-export function CartView({ freeShippingFromRub = 7000 }: { freeShippingFromRub?: number }) {
+export function CartView({ freeShippingFromRub = 7000, demo = true }: { freeShippingFromRub?: number; demo?:boolean }) {
   const { items, subtotalRub, setQty, remove } = useCart();
   const [promoCode, setPromoCode] = useState("");
   const [promoMsg, setPromoMsg] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export function CartView({ freeShippingFromRub = 7000 }: { freeShippingFromRub?:
 
   const zone = DELIVERY_ZONES.find((z) => z.id === zoneId);
   const discount = promoResult?.discountRub ?? 0;
-  const delivery = deliveryPrice(zone, subtotalRub - discount, freeShippingFromRub, promoResult?.freeShipping ?? false);
+  const delivery = demo ? deliveryPrice(zone, subtotalRub - discount, freeShippingFromRub, promoResult?.freeShipping ?? false) : 0;
   const total = subtotalRub - discount + delivery;
 
   return (
@@ -93,7 +93,7 @@ export function CartView({ freeShippingFromRub = 7000 }: { freeShippingFromRub?:
         <dl className="tnum mt-6 space-y-2 text-[15px]">
           <div className="flex justify-between"><dt>Товары</dt><dd>{formatPrice(subtotalRub)}</dd></div>
           {discount > 0 && <div className="flex justify-between text-success"><dt>Скидка</dt><dd>−{formatPrice(discount)}</dd></div>}
-          <div className="flex justify-between"><dt>Доставка</dt><dd>{delivery === 0 ? "Бесплатно" : formatPrice(delivery)}</dd></div>
+          <div className="flex justify-between"><dt>Доставка</dt><dd>{!demo ? "Согласовывается" : delivery === 0 ? "Бесплатно" : formatPrice(delivery)}</dd></div>
           <div className="flex justify-between border-t border-line pt-3 text-lg font-bold"><dt>Итого</dt><dd>{formatPrice(total)}</dd></div>
         </dl>
         <Link href="/checkout" className="btn btn-accent mt-6 w-full">Оформить заказ</Link>

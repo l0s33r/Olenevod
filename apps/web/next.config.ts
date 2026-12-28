@@ -26,13 +26,16 @@ export function buildCsp(nodeEnv: string | undefined): string {
     "font-src 'self' data:",
     "connect-src 'self' https://suggestions.dadata.ru https://api.yookassa.ru https://mc.yandex.ru https://mc.yandex.com https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com",
     "frame-ancestors 'none'",
-    "base-uri 'self'"
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'"
   ].join("; ");
 }
 
 const nextConfig: NextConfig = {
   // Hide the floating Next.js dev-tools indicator (the small "N" button in dev).
   devIndicators: false,
+  poweredByHeader: false,
   transpilePackages: ["@venison/core"],
   experimental: { optimizePackageImports: ["lucide-react"] },
   async headers() {
@@ -50,9 +53,10 @@ const nextConfig: NextConfig = {
           }
         ]
       },
+      ...["/api/:path*", "/admin/:path*", "/account/:path*", "/track/:path*", "/checkout/:path*"].map((source) => ({source, headers:[{key:"Cache-Control",value:"private, no-store"},{key:"Referrer-Policy",value:"no-referrer"},{key:"X-Robots-Tag",value:"noindex, nofollow"}]})),
       {
         source: "/uploads/:path*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
+        headers: [{ key: "Cache-Control", value: "private, no-store" }]
       }
     ];
   }

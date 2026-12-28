@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+umask 077
 mkdir -p backups
-stamp=$(date +%Y%m%d-%H%M%S)
-docker compose exec -T db pg_dump -U venison -d venison > "backups/venison-$stamp.sql" || true
-# Pilot JSON store snapshot (web-data volume) — orders/stock/settings state.
-docker compose exec -T web sh -c 'cat /app/data/store.json' > "backups/store-$stamp.json" 2>/dev/null || true
-docker compose exec -T web sh -c 'cat /app/data/state.json' > "backups/state-$stamp.json" 2>/dev/null || true
-echo "Backup written: backups/venison-$stamp.sql, backups/store-$stamp.json, backups/state-$stamp.json"
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+file="backups/olenevod-$stamp.tar.gz"
+mapfile -t running < <(docker compose --profile telegram ps --status running --services)
+restart() { if (("${#running[@]}")); then docker compose --profile telegram start "${running[@]}" >/dev/null; fi; }
+trap restart EXIT
+docker compose --profile telegram stop >/dev/null
+tmp="$file.tmp"
+trap 'rm -f "$tmp"; restart' EXIT
+docker compose run --rm --no-deps -T --entrypoint tar web -C /app/data --exclude=./worker-heartbeat -czf - . > "$tmp"
+gzip -t "$tmp"
+mv "$tmp" "$file"
+sha256sum "$file" > "$file.sha256"
+echo "Private, consistent data and image backup: $file"

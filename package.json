@@ -7,14 +7,13 @@
     "apps/web",
     "apps/bot",
     "apps/worker",
-    "packages/core",
-    "packages/db"
+    "packages/core"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13.0"
   },
   "scripts": {
-    "build": "npm run build -w @venison/core && npm run build -w @venison/bot --if-present && npm run build -w @venison/worker --if-present && npm run build -w @venison/web",
+    "build": "npm run build -w @venison/core && npm run build -w @venison/bot --if-present && npm run build -w @venison/worker --if-present && node scripts/build-web.mjs",
     "typecheck": "npm run build -w @venison/core && npm run typecheck -w @venison/core && npm run typecheck -w @venison/web && npm run typecheck -w @venison/bot && npm run typecheck -w @venison/worker",
     "lint": "npm run lint -w @venison/web",
     "test": "vitest run",
@@ -24,13 +23,15 @@
     "dev:worker": "node scripts/env-loader.mjs npm run dev -w @venison/worker",
     "start:web": "node scripts/env-loader.mjs npm run start -w @venison/web",
     "e2e": "playwright test",
-    "screenshots": "node scripts/screenshots.mjs",
-    "seed": "npm run seed -w @venison/db --if-present"
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.54.2",
+    "@playwright/test": "1.66.1",
     "@types/node": "22.18.0",
     "typescript": "5.8.3",
-    "vitest": "3.2.4"
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "postcss": "8.5.35"
   }
 }

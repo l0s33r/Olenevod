@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSettings, getState, getStore } from "@/lib/store";
+import { getSettings, getState, getStore, getMode, getLaunchChecklist, publicSettings, commerceEnabled } from "@/lib/store";
 import { requireAdmin, unauthorized } from "../guard";
 
 export async function GET(req: Request) {
@@ -15,11 +15,14 @@ export async function GET(req: Request) {
     lowStock: store.lowStockVariants(getSettings().lowStockThreshold),
     movements: [...store.movements].slice(-50).reverse(),
     products: store.products,
-    settings: { ...getSettings(), yookassaSecretKey: getSettings().yookassaSecretKey ? "***" : "" },
+    settings: publicSettings(),
+    mode: getMode(),
+    launchChecklist: getLaunchChecklist(),
+    commerceEnabled: commerceEnabled(),
     admins: getState().admins.map((a) => ({ email: a.email, name: a.name, role: a.role })),
     audit: getState().audit.slice(0, 80),
     waitlist: store.waitlist,
     pickupPoints: store.pickupPoints,
     horecaLeads: store.horecaLeads
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
 }

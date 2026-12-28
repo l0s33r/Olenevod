@@ -1,95 +1,69 @@
-# Deployment
+# Single-host deployment
 
-## Local, without Docker (demo)
+## Prerequisites
 
-```bash
-cp .env.example .env
-npm install
-npm run build -w @venison/core
-npm run dev            # http://localhost:3000
-npm run dev:bot        # optional; demo mode without a token
-npm run dev:worker     # optional
+A Linux host under the seller's authorized control, Docker Engine with Compose v2, a domain, HTTPS reverse proxy, backups on a different secured destination, and an appropriate jurisdiction/data handling arrangement verified by the seller. Docker port 3000 binds to 127.0.0.1; never expose the raw Node service publicly. Allow SSH only from authorized administrators, firewall other ports, patch host and runtime. This is not a DDoS guarantee.
+
+1. Copy the project to the server. Do not copy any local demo database.
+2. Initialize a mode-0600 environment file (the script will not overwrite an existing file):
+
+   ```sh
+   node scripts/init-production-env.mjs https://your-domain.ru owner@example.ru
+   ```
+
+   Open `.env` on the host and store the generated owner password securely. Do not paste it into chat or commit it. The owner email and password are supplied by environment; rotating them requires restart. Lock the environment file to the authorized deployment operator.
+3. Configure HTTPS reverse proxy, then run `./scripts/deploy.sh`. Docker builds the one image and starts web and worker. No outside services are contacted in preview. Check `docker compose ps`, `curl -fs http://127.0.0.1:3000/api/health` and proxy HTTPS.
+4. Restrict preview with password or network access control. Sign in at `/admin`, complete the [launch checklist](FACTS_AND_LAUNCH.md) and review the site. Confirm product cards, real pickup points, order conditions, texts and contacts. Preview will still reject orders.
+5. After owner sign-off, deliberately change `APP_MODE=live` and recreate services: `docker compose up -d --force-recreate --wait`. The app additionally requires the owner launch approval. To pause sales, revoke launch approval in admin or return to `preview`; verify that checkout returns 503. Review any unresolved orders before changing modes.
+
+## Reverse proxy example (nginx)
+
+Use your own TLS certificate and domain. The proxy must **overwrite** forwarded headers and redact or omit logs containing query strings and secret tracking paths. Keep admin access additionally restricted where practical. These are example application-side directives, not a complete nginx/TLS configuration.
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 11m;
+    proxy_read_timeout 30s;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+}
 ```
 
-## Docker Compose (recommended)
+Use a conservative global request limit and stricter limits for login, checkout, webhook and uploads; scope separately so legitimate traffic is not globally blocked. Keep service access local to the proxy. `TRUST_PROXY=true` is safe only when forwarded headers cannot be set by an untrusted direct caller. Review edge rate limiting/firewall, monitoring and restore drills.
 
-```bash
-cp .env.example .env   # set your own ADMIN_PASSWORD and SESSION_SECRET
-docker compose up -d --build
-docker compose ps      # web and db — healthy
-curl http://localhost:3000/api/health
+## Configuration
+
+| Key | Purpose |
+| --- | --- |
+| APP_MODE | `preview` initially, `live` only after approval. `demo` is local only. |
+| SITE_URL | Exact public HTTPS origin (no path). |
+| ADMIN_EMAIL / ADMIN_PASSWORD | Bootstrap owner credentials; strong password. |
+| SESSION_SECRET | Random session HMAC secret; rotate to invalidate tokens. |
+| STORE_DATABASE / UPLOADS_DIR | Compose fixes these to the persistent volume, do not point to the demo database. |
+| PAYMENT_MODE | Default `cod`: negotiated/manual payment outside application. |
+| TELEGRAM_BOT_TOKEN / TELEGRAM_BOT_USERNAME / TELEGRAM_ADMIN_CHAT_ID | Optional; set only when the owner's bot and staff chat are confirmed. |
+| YOOKASSA_SHOP_ID / YOOKASSA_SECRET_KEY / YOOKASSA_APPROVED | Only after independent merchant, fiscal and sandbox verification; off by default. |
+| DADATA_API_KEY / DADATA_APPROVED | Optional after separate personal-data/provider review; local hints work without it. |
+
+To activate the optional Telegram bot after commercial approval, set token and username and start `docker compose --profile telegram up -d`. The bot does not receive real orders or personal delivery addresses. Staff alerts are generic and only enabled in approved live mode. Polling is default; the webhook adapter uses a secret and requires additional deliberately configured proxy routing.
+
+For optional YooKassa, set `PAYMENT_MODE=yookassa`, credentials and `YOOKASSA_APPROVED=true` only after verifying the real merchant setup, fiscal receipts, notifications, reconciliation/refund process and sandbox. Configure provider webhook `/api/webhooks/yookassa` and test failure/retry conditions. No actual payment was tested by this implementation.
+
+## Backups and restoration
+
+The data volume contains SQLite + WAL files, uploads and worker heartbeat. **Never copy only a live SQLite main file;** a WAL may contain committed data. Scripts stop writers during a consistent archive, exclude heartbeats, restrict backup permissions, verify gzip and record SHA-256.
+
+```sh
+./scripts/backup.sh
+./scripts/restore.sh backups/olenevod-YYYYMMDDTHHMMSSZ.tar.gz --yes
 ```
 
-Services: `db` (Postgres 16, volume `db-data`), `web` (:3000),
-`bot`, `worker`. Without `TELEGRAM_BOT_TOKEN`, the bot exits with code 0
-and a demo-mode message — this is expected. After starting the web app,
-apply migrations and seed data:
+The restore script requires explicit confirmation, validates archive paths and checksum, creates a rollback backup, stops services and restores the volume. If restoration fails, do not start the application until recovery is resolved. Protect backups with encryption and an appropriate access/retention policy; test restore on a disposable volume before production. This is planned maintenance downtime, not a high-availability backup service.
 
-```bash
-npm run seed           # or scripts/seed.sh in a clean environment
-```
+## Updates
 
-## Scripts
-
-| Script | Purpose |
-|---|---|
-| `scripts/deploy.sh` | `docker compose up -d --build` + wait for health |
-| `scripts/backup.sh` | Postgres dump to `backups/venison-<date>.sql` |
-| `scripts/restore.sh <file>` | restore a dump |
-| `scripts/seed.sh` | install, migrations/push, seed |
-| `Makefile` | same targets via `make` |
-
-## Production notes
-
-- Environment variables via `.env` only (see `.env.example`): keys
-  for YooKassa/CDEK/DaData/Telegram enable real providers, empty values
-  fall back to demo/zones.
-- Production bot: `BOT_MODE=webhook`, set `BOT_WEBHOOK_SECRET`,
-  configure HTTPS termination before `BOT_WEBHOOK_PORT` (8443).
-- `DEV_CONFIRM_ENABLED=false` in production (already set in
-  `docker-compose.yml`): sign-in is confirmed only through the bot.
-- Uploaded photos are in `apps/web/public/uploads`; the Compose
-  `web-uploads` volume preserves them across container recreation.
-- In demo mode the worker uses its own in-memory store and does **not**
-  see web/bot orders or inventory. Jobs become meaningful only after all
-  web/bot/worker processes use shared Postgres (`packages/db`). The
-  worker's startup log explicitly warns about this.
-- CI: `.github/workflows/ci.yml` — lint, typecheck, tests, build,
-  and `prisma validate`.
-
-## Production launch checklist (Olenevod cooperative)
-
-1. **Russian data localization (Federal Law 152-FZ)**: VPS/hosting physically in Russia, databases only within Russia, cross-border transfer of personal data disabled (no external CDNs/fonts; fonts are self-hosted, analytics only after cookie consent).
-2. **Roskomnadzor**: submit personal data operator notification via [pd.rkn.gov.ru](https://pd.rkn.gov.ru/operators-registry/notification/form/) before public launch. The `/privacy` and `/consent` pages are published and draw details from settings. See [PERSONAL_DATA.md](PERSONAL_DATA.md) for the internal data map (collected data, recipients, retention).
-3. **Payment**: use `PAYMENT_MODE=demo` for keyless testing; in production configure `PAYMENT_MODE=yookassa` plus YooKassa keys in `.env` (or `/admin` → Payment). SBP, Russian cards, SberPay, and T-Pay are methods of the one YooKassa integration and are enabled in the YooKassa account.
-4. **Bot**: set `TELEGRAM_BOT_TOKEN`; the admin must press Start in the bot; fill in `TELEGRAM_ADMIN_CHAT_ID` and `BOT_ADMIN_IDS` (use `/id` in the bot to find the ID).
-5. **Database**: `docker compose up -d db` (volume `db-data`), `prisma db push` (or `migrate deploy` after migrations are created), `npm run seed`. Note: if native PostgreSQL occupies host port 5432, use a separate port/container for testing. For a local database-free pilot, the web app persists orders/stock in `DATA_FILE` (in Compose — `/app/data/store.json` + `web-data` volume). This survives one web process restart, but isolated bot/worker stores limit the pilot until a shared Postgres is connected.
-6. **`/admin` settings**: cooperative details, city pickup points, thermal-box/per-kg rates, free-delivery threshold, HoReCa wholesale discounts, and social accounts (empty MAX/Dzen/Rutube slots are automatically hidden).
-
-## One-step production launch (Vorkuta pilot)
-
-Compose is already configured: pilot mode enabled (`LOCAL_PILOT=true`);
-the web app, bot, and worker share `DATA_FILE` on the `web-data` volume
-(orders and inventory survive restarts and are visible to bot/worker);
-pilot checkout uses only payment on receipt or invoice, with demo payment
-blocked server-side; all services have health checks and `unless-stopped` restarts.
-
-```bash
-cp .env.example .env
-# Fill in: ADMIN_PASSWORD, SESSION_SECRET, TELEGRAM_BOT_TOKEN,
-# TELEGRAM_ADMIN_CHAT_ID, BOT_ADMIN_IDS (your ID from the bot's /id command)
-make prod                 # = scripts/deploy.sh: compose up --build + wait for health
-curl http://localhost:3000/api/health
-```
-
-Before accepting customers, verify: open website → add product → check out using
-pickup in Vorkuta → order appears in `/admin` and Telegram alert arrives;
-in the bot: catalog → product photo → order (visible in the same admin panel after
-refreshing the store file). Cron backup:
-`0 3 * * * cd /opt/olenevod && bash scripts/backup.sh >> backups/backup.log 2>&1`
-(Postgres dump + JSON store snapshot).
-
-The only manual tasks remaining are those that code cannot handle: domain + HTTPS
-on a Russian VPS, Roskomnadzor notification (pd.rkn.gov.ru), YooKassa keys
-when online payment is ready (until then the pilot supports payment on receipt and
-HoReCa invoices), and actual phone/email details in settings.
+Run `npm ci`, lint/typecheck/test/build and the dependency audit on each update. Take a backup before updating images. Rebuild only from trusted version-controlled source. Manually confirm service health and test a noncommercial flow in staging; never use real customer data in a demo. Production rollout is intentionally not an automatic SSH GitHub workflow.

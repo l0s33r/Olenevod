@@ -33,6 +33,12 @@ export interface Product {
   fatPer100g: number;
   carbsPer100g: number;
   popular?: boolean;
+  /** Draft catalog facts are never published as real offers. */
+  sourceNote?: string;
+  imageUrl?: string;
+  imageSource?: string;
+  approvedAt?: string;
+  approvedBy?: string;
   variants: Variant[];
 }
 
@@ -45,6 +51,7 @@ export interface PromoCode {
   minOrderRub?: number;
   active: boolean;
   expiresAt?: string;
+  confirmed?: boolean;
 }
 
 export interface DeliveryZone {
@@ -83,7 +90,7 @@ export interface OrderEvent {
   createdAt: string;
 }
 
-export interface OrderLine { variantId: string; productName: string; label: string; qty: number; unitPriceRub: number; }
+export interface OrderLine { variantId: string; productName: string; label: string; qty: number; unitPriceRub: number; batch?: string; expiresAt?: string; }
 
 export interface Order {
   id: string;
@@ -105,11 +112,14 @@ export interface Order {
   deliveryProvider: string;
   paymentProvider: string;
   paymentId?: string;
+  quotePending?: boolean;
+  idempotencyKey?: string;
   comment?: string;
   marketingConsent?: boolean;
   trackingNumber?: string;
   reservationExpiresAt?: string;
   reservedCommitted: boolean;
+  reservationReleased?: boolean;
   createdAt: string;
   events: OrderEvent[];
 }
@@ -118,7 +128,7 @@ export interface WaitlistEntry { id: string; variantId: string; phone: string; n
 export interface LoginCode { token: string; code: string; telegramId?: string; phone?: string; confirmed: boolean; createdAt: string; expiresAt?: string; }
 
 export type SellerMode = "psk" | "self-employed";
-export type PaymentMode = "demo" | "yookassa";
+export type PaymentMode = "demo" | "cod" | "yookassa";
 
 export interface Settings {
   brand: string;
@@ -158,6 +168,12 @@ export interface Settings {
   wholesaleTier3Percent: number;
   /** Pilot mode: selling only in Vorkuta (local launch, small batches). */
   localPilot: boolean;
+  launchApproved?: boolean;
+  legalOffer?: string;
+  legalPrivacy?: string;
+  legalConsent?: string;
+  legalDelivery?: string;
+  deliveryPolicy?: string;
 }
 
 export interface PickupPoint {
@@ -167,6 +183,7 @@ export interface PickupPoint {
   address: string;
   note?: string;
   active: boolean;
+  approved?: boolean;
   sort: number;
 }
 

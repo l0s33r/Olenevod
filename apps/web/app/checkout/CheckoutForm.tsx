@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -35,7 +35,8 @@ export function CheckoutForm({
   shippingBoxRub = 350,
   shippingPerKgRub = 90,
   pickupPoints = [],
-  localPilot = false
+  localPilot = false,
+  demo = true
 }: {
   freeShippingFromRub?: number;
   paymentMode?: PaymentMode;
@@ -43,6 +44,7 @@ export function CheckoutForm({
   shippingPerKgRub?: number;
   pickupPoints?: PickupPoint[];
   localPilot?: boolean;
+  demo?: boolean;
 }) {
   const router = useRouter();
   const { items, subtotalRub, clear } = useCart();
@@ -52,11 +54,13 @@ export function CheckoutForm({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestRef = useRef<{ payload: string; key: string } | undefined>(undefined);
+  const submittingRef = useRef(false);
   const [stockIssues, setStockIssues] = useState<StockIssue[]>([]);
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormValues>({
     defaultValues: {
-      payment: localPilot ? "cod" : paymentMode === "yookassa" ? "yookassa" : "demo",
+      payment: demo ? "demo" : "cod",
       deliveryMethod: "courier",
       pickupPointId: "",
       agreePd: false,
@@ -83,9 +87,9 @@ export function CheckoutForm({
   useEffect(() => {
     try {
       const saved = localStorage.getItem("olenevod_city");
-      if (saved) setValue("city", saved);
+      if (saved && !localPilot) setValue("city", saved);
     } catch { /* ignore */ }
-  }, [setValue]);
+  }, [setValue, localPilot]);
 
   // Live stock re-validation (also re-checked right before submit).
   useEffect(() => {
@@ -110,17 +114,7 @@ export function CheckoutForm({
     const q = `${city} ${street}`.trim();
     if (q.length < 5) { setSuggestions([]); return; }
     const t = window.setTimeout(async () => {
-      try {
-        const res = await fetch("/api/dadata/suggest", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: q })
-        });
-        const data = (await res.json().catch(() => ({}))) as { suggestions?: Array<{ value: string }> };
-        const remote = (data.suggestions ?? []).map((s) => s.value);
-        setSuggestions(remote.length ? remote : suggestStreets(city ?? "", street ?? ""));
-      } catch {
-        setSuggestions(suggestStreets(city ?? "", street ?? ""));
-      }
+      setSuggestions(suggestStreets(city ?? "", street ?? ""));
     }, 350);
     return () => window.clearTimeout(t);
   }, [city, street]);
@@ -159,15 +153,20 @@ export function CheckoutForm({
     () => pickupPoints.filter((p) => !city || p.city.toLowerCase() === city.trim().toLowerCase()),
     [pickupPoints, city]
   );
-  const delivery = deliveryMethod === "pickup" ? 0 : (promo?.freeShipping ? 0 : quote.priceRub);
+  const quotePending = !demo && deliveryMethod !== "pickup";
+  const delivery = deliveryMethod === "pickup" || quotePending ? 0 : (promo?.freeShipping ? 0 : quote.priceRub);
   const total = subtotalRub - discount + delivery;
+  useEffect(() => { if (quotePending) setValue("payment", "cod"); }, [quotePending, setValue]);
 
   async function onSubmit(values: FormValues) {
+    if (submittingRef.current) return;
     setError(null);
     const phone = normalizePhone(values.phone);
     if (!phone) { setError("Укажите телефон в формате +7 (9XX или 8XX) — например, +7 (900) 123-45-67"); return; }
     if (items.length === 0) { setError("Корзина пуста"); return; }
 
+    submittingRef.current = true;
+    setSubmitting(true);
     // Fresh stock check right before submission.
     try {
       const check = await fetch("/api/cart/validate", {
@@ -179,30 +178,28 @@ export function CheckoutForm({
       if ((checkData.issues ?? []).length > 0) {
         setStockIssues(checkData.issues ?? []);
         setError("Часть товаров закончилась, пока вы оформляли заказ. Уменьшите количество в корзине.");
+        submittingRef.current = false; setSubmitting(false);
         return;
       }
     } catch { /* server re-validates atomically anyway */ }
 
-    setSubmitting(true);
     try {
       const addressParts = [values.city, values.street, values.house, values.flat ? `кв. ${values.flat}` : ""].filter(Boolean);
+      const payload = {
+        lines: items.map((i) => ({ variantId: i.variantId, qty: i.qty })),
+        customerName: values.name, customerPhone: phone, customerEmail: values.email || undefined,
+        address: values.deliveryMethod === "pickup" ? values.city + " (самовывоз)" : addressParts.join(", "),
+        cityName: values.city, deliveryProvider: values.deliveryMethod === "pickup" ? "pickup" : "zones",
+        pickupPointId: values.deliveryMethod === "pickup" && values.pickupPointId ? values.pickupPointId : undefined,
+        paymentProvider: !demo && values.deliveryMethod !== "pickup" ? "cod" : values.payment,
+        promoCode: promoCode.trim() || undefined, comment: values.comment || undefined,
+        marketingConsent: Boolean(values.agreeMarketing), agreePd: Boolean(values.agreePd), agreeOffer: Boolean(values.agreeOffer)
+      };
+      const serialized = JSON.stringify(payload);
+      if (!requestRef.current || requestRef.current.payload !== serialized) requestRef.current = { payload: serialized, key: crypto.randomUUID() };
       const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lines: items.map((i) => ({ variantId: i.variantId, qty: i.qty })),
-          customerName: values.name,
-          customerPhone: phone,
-          customerEmail: values.email || undefined,
-          address: addressParts.join(", "),
-          cityName: values.city,
-          deliveryProvider: values.deliveryMethod === "pickup" ? "pickup" : "zones",
-          pickupPointId: values.deliveryMethod === "pickup" && values.pickupPointId ? values.pickupPointId : undefined,
-          paymentProvider: values.payment,
-          promoCode: promoCode.trim() || undefined,
-          comment: values.comment || undefined,
-          marketingConsent: Boolean(values.agreeMarketing)
-        })
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, idempotencyKey: requestRef.current.key, accountToken: demo ? undefined : sessionStorage.getItem("olenevod_account_token") || undefined })
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; messages?: string[]; token?: string; paymentUrl?: string };
       if (!res.ok || !data.token) {
@@ -210,7 +207,7 @@ export function CheckoutForm({
         return;
       }
       clear();
-      try { localStorage.setItem("olenevod_last_phone", phone); sessionStorage.removeItem("olenevod_promo"); } catch { /* ignore */ }
+      try { if (demo) localStorage.setItem("olenevod_last_phone", phone); sessionStorage.removeItem("olenevod_promo"); } catch { /* ignore */ }
       if (data.paymentUrl && values.payment === "yookassa") {
         window.location.href = data.paymentUrl;
         return;
@@ -220,6 +217,7 @@ export function CheckoutForm({
       setError("Ошибка сети. Проверьте соединение и попробуйте ещё раз.");
     } finally {
       setSubmitting(false);
+      submittingRef.current = false;
     }
   }
 
@@ -232,15 +230,12 @@ export function CheckoutForm({
     );
   }
 
-  const paymentOptions = [
-    ...(localPilot
-      ? [["cod", "Оплата при получении (Воркута)"]]
-      : paymentMode === "yookassa"
-        ? [["yookassa", "Онлайн через ЮKassa — карта, СБП, SberPay, T-Pay"]]
-        : [["demo", "Онлайн картой (демо-режим)"], ["yookassa", "Онлайн через ЮKassa — карта, СБП, SberPay, T-Pay"]]),
-    ...(localPilot ? [] : [["cod", "Оплата при получении (Воркута)"]]),
-    ["invoice", "Безналичный счёт для юрлиц и ИП"]
-  ] as Array<[string, string]>;
+  const paymentOptions: Array<[string, string]> = demo
+    ? [["demo", "Учебная оплата (деньги не списываются)"], ["cod", "Оплата при получении, пример"], ["invoice", "Счёт для организаций, пример"]]
+    : quotePending
+      ? [["cod", "Без предоплаты · стоимость согласует менеджер"]]
+      : [["cod", "Оплата при получении"], ...(paymentMode === "yookassa" ? [["yookassa", "Онлайн через ЮKassa"]] as Array<[string, string]> : [])];
+
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid items-start gap-8 lg:grid-cols-[1.6fr_1fr]">
@@ -261,12 +256,10 @@ export function CheckoutForm({
           <p className="flex items-center gap-2 font-bold"><ShieldCheck size={20} strokeWidth={1.5} aria-hidden className="text-accent" />Согласие на сбор и обработку персональных данных</p>
           <p className="mt-2 text-sm leading-relaxed text-ink2">
             При оформлении вы передаёте нам <strong className="text-ink">имя, телефон и адрес доставки</strong>. Эти данные нужны, чтобы связаться
-            с вами и привезти заказ: они передаются <strong className="text-ink">курьерской службе и платёжному оператору (ЮKassa) только для
-            исполнения вашего заказа</strong>, после чего хранятся на серверах в России в течение сроков, нужных для бухгалтерского и
-            налогового учёта, и затем удаляются. Без этой передачи доставка невозможна. Полный текст —{" "}
+            с вами и согласовать заказ. Необходимые данные могут передаваться согласованным исполнителям только согласно опубликованным условиям обработки данных. Без необходимых данных оформление заказа невозможно. Полный текст —{" "}
             <a className="text-accent underline" href="/privacy" target="_blank" rel="noreferrer">Политика конфиденциальности</a> и{" "}
             <a className="text-accent underline" href="/consent" target="_blank" rel="noreferrer">Согласие на обработку ПДн</a>.
-            Согласие можно отозвать в любой момент (почта и телефон — в политике): тогда данные будут удалены.
+            Информация об отзыве согласия приведена в политике.
             Ниже отдельно отметьте согласие — оно не проставляется автоматически.
           </p>
         </div>
@@ -285,7 +278,7 @@ export function CheckoutForm({
               {errors.phone && <p className="field-error">{errors.phone.message}</p>}
             </div>
             <div className="md:col-span-2">
-              <label htmlFor="email" className="field-label">Email для чека (необязательно)</label>
+              <label htmlFor="email" className="field-label">Email для связи (необязательно)</label>
               <input id="email" type="email" autoComplete="email" className="input" placeholder="you@example.ru" {...register("email")} />
             </div>
           </div>
@@ -301,12 +294,12 @@ export function CheckoutForm({
                 {CITIES.map((c) => <option key={c.name} value={c.name}>{c.region}</option>)}
               </datalist>
               {localPilot && <p className="mt-1 text-sm font-medium text-accent" role="status">Пилотный запуск: доставляем и выдаём заказы только в Воркуте.</p>}
-              {cityInfo && <p className="mt-1 text-sm text-ink2">{cityInfo.region} · {cityInfo.district} округ · индекс {cityInfo.postalIndex} · доставка {cityInfo.etaMinDays}–{cityInfo.etaMaxDays} дн.</p>}
+              {cityInfo && <p className="mt-1 text-sm text-ink2">{cityInfo.region} · {cityInfo.district} округ · индекс {cityInfo.postalIndex} {demo && <>· пример срока {cityInfo.etaMinDays}–{cityInfo.etaMaxDays} дн.</>}</p>}
               {errors.city && <p className="field-error">{errors.city.message}</p>}
             </div>
             <div>
               <label htmlFor="street" className="field-label">Улица *</label>
-              <input id="street" autoComplete="address-line1" className="input" placeholder="Тверская" list="street-list" {...register("street", { required: "Укажите улицу" })} />
+              <input id="street" autoComplete="address-line1" className="input" placeholder="Тверская" list="street-list" {...register("street", { required: deliveryMethod !== "pickup" ? "Укажите улицу" : false })} />
               <datalist id="street-list">
                 {suggestStreets(city ?? "", street ?? "", 8).map((s) => <option key={s} value={s} />)}
               </datalist>
@@ -314,7 +307,7 @@ export function CheckoutForm({
             </div>
             <div>
               <label htmlFor="house" className="field-label">Дом *</label>
-              <input id="house" className="input" placeholder="1" {...register("house", { required: "Укажите дом" })} />
+              <input id="house" className="input" placeholder="1" {...register("house", { required: deliveryMethod !== "pickup" ? "Укажите дом" : false })} />
               {errors.house && <p className="field-error">{errors.house.message}</p>}
             </div>
             <div>
@@ -333,7 +326,7 @@ export function CheckoutForm({
               </ul>
             )}
           </div>
-          <p className="mt-2 text-sm text-ink2">Подсказки улиц работают из встроенного справочника; при заданном ключе DaData адрес уточняется по живой базе.</p>
+          <p className="mt-2 text-sm text-ink2">Подсказки улиц работают из встроенного справочника.</p>
         </fieldset>
 
         <fieldset>
@@ -341,7 +334,7 @@ export function CheckoutForm({
           <div className="mt-4 grid gap-2" role="radiogroup" aria-label="Способ доставки">
             <label className="card flex min-h-[44px] cursor-pointer items-center gap-3 px-4 py-3 has-[:checked]:border-accent">
               <input type="radio" value="courier" className="h-5 w-5 accent-[#9B2D3A]" {...register("deliveryMethod")} />
-              <span className="font-medium">Курьером в термобоксе (−18 °C) — {quote.free ? "бесплатно" : formatPrice(delivery)} · {quote.etaMinDays}–{quote.etaMaxDays} дн.</span>
+              <span className="font-medium">{quotePending ? "Запрос доставки — маршрут и стоимость согласовываются" : <>Доставка (пример) — {quote.free ? "бесплатно" : formatPrice(delivery)} · {quote.etaMinDays}–{quote.etaMaxDays} дн.</>}</span>
             </label>
             <label className="card flex min-h-[44px] cursor-pointer items-center gap-3 px-4 py-3 has-[:checked]:border-accent">
               <input type="radio" value="pickup" className="h-5 w-5 accent-[#9B2D3A]" {...register("deliveryMethod")} />
@@ -349,7 +342,7 @@ export function CheckoutForm({
             </label>
           </div>
           {deliveryMethod === "courier" && (
-            <p className="mt-2 text-sm text-ink2">{quote.breakdown} · вес заказа {(weightGrams / 1000).toFixed(1)} кг</p>
+            <p className="mt-2 text-sm text-ink2">{quotePending ? "Стоимость не входит в итог до согласования" : quote.breakdown} · вес заказа {(weightGrams / 1000).toFixed(1)} кг</p>
           )}
           {deliveryMethod === "pickup" && (
             <div className="mt-3">
@@ -357,13 +350,13 @@ export function CheckoutForm({
                 <div>
                   <label htmlFor="pickupPointId" className="field-label">Пункт выдачи</label>
                   <select id="pickupPointId" className="input" {...register("pickupPointId")}>
-                    <option value="">Выберите ближайший тур</option>
+                    <option value="">Выберите подтверждённый пункт</option>
                     {pointsInCity.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.address}</option>)}
                   </select>
                   {pickupPointId && <p className="mt-1 text-sm text-ink2">{pointsInCity.find((p) => p.id === pickupPointId)?.address}</p>}
                 </div>
               ) : (
-                <p className="text-sm text-accent" role="status">В городе «{city || "—"}» пункта самовывоза пока нет — выберите курьерскую доставку или город Воркута.</p>
+                <p className="text-sm text-accent" role="status">В городе «{city || "—"}» подтверждённого пункта выдачи нет — выберите запрос доставки.</p>
               )}
             </div>
           )}
@@ -425,17 +418,17 @@ export function CheckoutForm({
         <dl className="tnum mt-5 space-y-2 border-t border-line pt-4 text-[15px]">
           <div className="flex justify-between"><dt>Товары</dt><dd>{formatPrice(subtotalRub)}</dd></div>
           {discount > 0 && <div className="flex justify-between text-success"><dt>Скидка</dt><dd>−{formatPrice(discount)}</dd></div>}
-          <div className="flex justify-between"><dt>Доставка</dt><dd>{delivery === 0 ? "Бесплатно" : formatPrice(delivery)}</dd></div>
-          <div className="flex justify-between text-lg font-bold"><dt>Итого</dt><dd>{formatPrice(total)}</dd></div>
+          <div className="flex justify-between"><dt>Доставка</dt><dd>{quotePending ? "Уточняется" : delivery === 0 ? "Бесплатно" : formatPrice(delivery)}</dd></div>
+          <div className="flex justify-between text-lg font-bold"><dt>{quotePending ? "Товары без доставки" : "Итого"}</dt><dd>{formatPrice(total)}</dd></div>
         </dl>
 
         {error && <p className="mt-4 rounded-xl bg-bgalt px-4 py-3 text-sm font-medium text-accent" role="alert">{error}</p>}
 
         <button type="submit" disabled={submitting || stockIssues.length > 0} className="btn btn-accent mt-5 w-full disabled:cursor-not-allowed disabled:opacity-50">
-          <Lock size={18} strokeWidth={1.5} aria-hidden /> {submitting ? "Оформляем…" : `Оформить · ${formatPrice(total)}`}
+          <Lock size={18} strokeWidth={1.5} aria-hidden /> {submitting ? "Оформляем…" : quotePending ? "Оформить запрос без оплаты" : `Оформить · ${formatPrice(total)}`}
         </button>
         <p className="mt-3 text-center text-xs leading-relaxed text-ink2">
-          Резерв товара хранится 30 минут. Демо-оплата не списывает деньги.
+          {demo ? "Учебный заказ: деньги не списываются." : quotePending ? "Оплата не производится. Менеджер согласует доставку." : "Срок резерва указан в подтверждении заказа."}
         </p>
       </aside>
     </form>

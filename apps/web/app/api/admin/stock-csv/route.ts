@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { parseStockCsv, stockToCsv } from "@venison/core";
-import { getStore, addAudit } from "@/lib/store";
+import { parseStockCsv, stockToCsv, saleableVariant } from "@venison/core";
+import { getStore, addAudit, getMode } from "@/lib/store";
 import { requireAdmin, unauthorized } from "../guard";
 
 export async function GET(req: Request) {
@@ -27,9 +27,11 @@ export async function POST(req: Request) {
   try {
     const rows = parseStockCsv(parsed.data.csv);
     // Atomic: validate EVERY row before applying anything.
+    const updated = store.transaction(() => {
     const resolved = rows.map((row) => {
       const variant = store.findVariantBySku(row.sku);
       if (!variant) throw new Error(`Артикул не найден: ${row.sku}`);
+      if(getMode()!=="demo" && row.onHand>variant.onHand && !saleableVariant(variant))throw new Error("Нельзя добавить товар с неизвестным сроком годности.");
       if (row.onHand < variant.reserved) throw new Error(`Остаток по ${row.sku} меньше зарезервированного`);
       return { variant, onHand: row.onHand };
     });
@@ -38,6 +40,8 @@ export async function POST(req: Request) {
       store.setCount(variant.id, onHand);
       updated++;
     }
+    return updated;
+    });
     addAudit(session.email, "Импорт склада из CSV", `Строк: ${updated}`);
     return NextResponse.json({ ok: true, updated });
   } catch (e) {

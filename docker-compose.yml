@@ -1,108 +1,59 @@
+x-service: &service
+  image: olenevod:local
+  build:
+    context: .
+    dockerfile: Dockerfile
+  init: true
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    STORE_DATABASE: /app/data/store.sqlite
+    UPLOADS_DIR: /app/data/uploads
+    DEV_CONFIRM_ENABLED: "false"
+  volumes:
+    - data:/app/data
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  pids_limit: 128
+  logging:
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: venison
-      POSTGRES_PASSWORD: venison
-      POSTGRES_DB: venison
-    volumes:
-      - db-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U venison -d venison"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    ports:
-      - "5432:5432"
-
   web:
-    restart: unless-stopped
-    build:
-      context: .
-      dockerfile: Dockerfile.web
-      args:
-        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
-        NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: ${NEXT_PUBLIC_TELEGRAM_BOT_USERNAME:-olenevod_shop_bot}
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://venison:venison@db:5432/venison?schema=public
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-owner@olenevod.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-please-123}
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-session-secret}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
-      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
-      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
-      CDEK_API_URL: ${CDEK_API_URL:-}
-      CDEK_CLIENT_ID: ${CDEK_CLIENT_ID:-}
-      CDEK_CLIENT_SECRET: ${CDEK_CLIENT_SECRET:-}
-      DADATA_API_KEY: ${DADATA_API_KEY:-}
-      DEV_CONFIRM_ENABLED: "false"
-      DATA_FILE: /app/data/store.json
-      LOCAL_PILOT: ${LOCAL_PILOT:-true}
+    <<: *service
     ports:
-      - "3000:3000"
-    volumes:
-      - web-uploads:/app/apps/web/public/uploads
-      - web-data:/app/data
-    depends_on:
-      db:
-        condition: service_healthy
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
-      interval: 10s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
       timeout: 5s
-      retries: 12
-
-  bot:
-    build:
-      context: .
-      dockerfile: Dockerfile.bot
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
-      BOT_ADMIN_IDS: ${BOT_ADMIN_IDS:-}
-      BOT_WEBHOOK_SECRET: ${BOT_WEBHOOK_SECRET:-}
-      DATA_FILE: /app/data/store.json
-      DATABASE_URL: postgresql://venison:venison@db:5432/venison?schema=public
-    volumes:
-      - web-data:/app/data
-    depends_on:
-      - db
-      - web
-    healthcheck:
-      test: ["CMD", "node", "/app/scripts/healthcheck-bot.mjs"]
-      interval: 30s
-      timeout: 15s
-      retries: 3
+      retries: 8
       start_period: 20s
-
   worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.worker
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
-      LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-3}
-      DATA_FILE: /app/data/store.json
-      DATABASE_URL: postgresql://venison:venison@db:5432/venison?schema=public
-    volumes:
-      - web-data:/app/data
+    <<: *service
+    command: ["node", "apps/worker/dist/index.js"]
     depends_on:
-      - db
+      web:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "/app/scripts/healthcheck-worker.mjs"]
       interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
+      timeout: 5s
+      retries: 4
+      start_period: 70s
+  bot:
+    <<: *service
+    profiles: ["telegram"]
+    restart: "on-failure:5"
+    command: ["node", "apps/bot/dist/index.js"]
+    depends_on:
+      web:
+        condition: service_healthy
 
 volumes:
-  db-data:
-  web-uploads:
-  web-data:
+  data:

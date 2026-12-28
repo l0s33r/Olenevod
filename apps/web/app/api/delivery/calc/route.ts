@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { deliveryProviderByName } from "@venison/core";
-import { DELIVERY_ZONES } from "@/lib/store";
+import { DELIVERY_ZONES, getMode } from "@/lib/store";
 
 const schema = z.object({
   zoneId: z.string().min(1),
@@ -12,10 +12,11 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
+  if(getMode() !== "demo") return NextResponse.json({quotePending:true, message:"Стоимость и маршрут согласовываются до оплаты."});
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Некорректный запрос" }, { status: 400 });
   const zone = DELIVERY_ZONES.find((z) => z.id === parsed.data.zoneId);
-  const provider = deliveryProviderByName(parsed.data.provider, process.env as Record<string, string | undefined>);
+  const provider = deliveryProviderByName(parsed.data.provider === "pickup" ? "pickup" : "zones", {});
   const quote = await provider.quote({
     zone,
     toCity: parsed.data.toCity,

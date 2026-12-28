@@ -1,68 +1,34 @@
-# Architecture
+# Architecture and invariants
 
-## Monorepo (npm workspaces)
+## Runtime shape
 
-| Package | Role |
-|---|---|
-| `apps/web` | Next.js: storefront, account page, `/admin`, API routes |
-| `apps/bot` | grammY Telegram bot (polling in dev, webhook in production) |
-| `apps/worker` | node-cron: reservations, low stock, back-in-stock alerts |
-| `packages/core` | Shared core: catalog, pricing, promo codes, reservations, status machine, delivery/payment providers, notifications |
-| `packages/db` | Prisma PostgreSQL schema, seed, atomic stock reservation via SQL |
+`apps/web` is a Next.js App Router service and the sole commercial checkout. `packages/core` provides validated domain calculations, order transitions, storage, cryptographic helpers and provider adapters. `apps/worker` handles expiration and staff notifications; `apps/bot` optionally handles Telegram login confirmation, approved catalog links and links to the checkout. Older full-bot checkout handlers remain isolated test/demo fixtures; production does not invoke them.
 
-## Core and storage
+The three processes share one local SQLite file on the same host. The current implementation persists versioned state snapshots in a one-row SQLite table under an exclusive write transaction. SQLite WAL coordinates concurrent readers/writers and crash consistency. No Postgres service or unused Prisma schema is deployed.
 
-`Store` in `packages/core` implements all rules on top of the data interface.
-There are two implementations of the stock reservation contract:
+A mutation obtains `BEGIN IMMEDIATE`, loads the latest committed snapshot, validates and applies the change synchronously, and commits one revision. On failure it restores in-memory state and rolls back. No external API calls are made while holding the lock. Readers refresh on revision changes. This design favors simplicity and correctness for a small store. Full-state serialization has O(total state) write cost; benchmark and migrate to normalized transactional tables before large-scale use. Do not run the database over NFS or across multiple hosts.
 
-1. **Demo (zero-key, no DB)** — in-memory `Store` seeded from
-   `seed-data.ts` (21 products). Reservation is a synchronous conditional operation:
-   check `onHand - reserved >= qty` and increment `reserved`, serialized by variant;
-   either every order line is reserved or none are.
-2. **Production (Postgres)** — `reserveStockAtomic` in `packages/db`:
-   one transactional conditional `UPDATE ... WHERE "onHand" - reserved >= qty`
-   per row plus a `StockMovement` record. Semantics match demo mode.
+## Inventory and checkout
 
-Selection is based on `DATABASE_URL`: without a database, the website and bot use
-the demo store; with a database, the Prisma schema from `packages/db/prisma/schema.prisma`
-applies (models `Product/Variant/StockMovement/Order/OrderEvent/PromoCode/
-DeliveryZone/StaffUser/...`).
+- `available = onHand - reserved`; duplicate variant lines are coalesced before checkout.
+- Reserve and order creation happen together using current inventory and prices, not browser totals.
+- Commercial order validation also excludes inventory with an unknown or expired batch date. One active lot per variant; separate variants are needed for concurrent lots. Every change must maintain nonnegative stock and `reserved <= onHand`.
+- Payment confirmation commits reservation exactly once. Expiry/cancellation releases outstanding reservation. Existing reservations cannot be recommitted after release.
+- Order creation is idempotent by client-generated UUID, validated against request details.
+- Outside confirmed pickup, a live checkout creates a quote request. Delivery cost starts unspecified; the manager confirms a feasible cold-chain route with the customer before recording its cost. No online payment is initiated.
+- The worker cleans up expired unpaid reservations every minute. Delayed/failed payment requires reconciliation; money received after expiry does not silently recreate stock.
+- Optional gateway payments are verified by querying the provider and matching payment identifier, order metadata, currency, amount and status, never trusting webhook body status.
 
-## Order lifecycle
+## Access, settings and data
 
-`NEW → AWAITING_PAYMENT → PAID → PACKING → SHIPPED → DELIVERED`
-(plus `CANCELLED` and `REFUNDED` according to the state machine in `state-machine.ts`).
-Creating an order reserves stock (TTL from settings, 30 minutes by default).
-Payment or COD confirmation commits the reservation (`onHand` and `reserved`
-are decremented, generating a `SALE` movement). The worker releases expired
-reservations and cancels unpaid orders. Each action is logged in `OrderEvent`.
+- The environment selects demo, preview or live. Commercial routes require explicit launch approval and verified legal/contact data.
+- Product publication requires a source note and real uploaded photo, label/nutrition and variant data. Edits invalidate approval. Demo products cannot appear in the live catalog by default.
+- Staff sessions use random tokens, bound CSRF tokens, expiration, role checks and memory-hard password hashing. A server restart invalidates staff sessions. Only one web process supports this in-memory session/rate-limit state.
+- Uploads are decoded as raster images, pixel/size limited, stripped of metadata, converted to WebP and written under random names to the private persistent volume.
+- Optional Telegram one-time login proves only control of the Telegram account, not a phone number. A short-lived verified token links new web orders to that account. Guest orders remain accessible only via their high-entropy tracking link.
+- Alerts contain SKU/order identifiers, not phone/address. Staff see necessary operational data in the authenticated console. Actual waitlist contact is acknowledged separately; a notification is not delivery proof.
+- Production analytics are disabled by design until separate data-governance review.
 
-## Providers (all with fallback)
+## Migration
 
-- Delivery: `zones` (zone-based rates from settings), `pickup`, `cdek`
-  (real API with configured `CDEK_*`, otherwise zones).
-- Payment: `demo`, `cod`, `invoice`, `yookassa` (real API with
-  `YOOKASSA_*`, otherwise demo; webhook confirms order and commits reservation).
-- Addresses: DaData suggestions with `DADATA_API_KEY`, otherwise manual input / empty response.
-- Notifications: Telegram Bot API with a token, otherwise demo log; SMTP similarly
-  marked as demo when `SMTP_HOST` is empty.
-
-## Security
-
-- Staff passwords: Argon2id for new passwords; demo seed accounts use scrypt
-  from core (the verifier accepts both formats). Session uses an `httpOnly` cookie,
-  `SameSite=Lax`; a CSRF token in a separate cookie is required for all non-GET
-  admin requests; login and checkout are rate-limited.
-- Input validation: zod in all APIs; CSP/X-Frame-Options/nosniff headers in
-  `next.config.ts`; all SQL uses parameterized Prisma queries.
-- Roles: `OWNER` (settings, staff, promo codes) and `MANAGER` (orders, inventory, catalog).
-
-## Frontend
-
-Design tokens follow AGENTS.md §4 strictly (palette `#FBFBF9/#0B0B0C/#9B2D3A`,
-1200 px container, 52 px header, pill buttons, ≥44 px touch targets, only
-`transform/opacity` animations respecting `prefers-reduced-motion`).
-Icons use lucide-react only, no emoji in the UI. The font is self-hosted
-`@fontsource-variable/inter`. Client components import core only via
-`@venison/core/pricing|seed-data|state-machine|types` subpaths, keeping server
-modules containing `node:crypto` out of the client bundle.
+A valid legacy `DATA_FILE` JSON snapshot can be imported once to a sibling SQLite file; the original is not overwritten. Legacy settings can be read once from `state.json`; sample approvals and demo credentials are not retained for commercial launch. Keep an encrypted backup and assess imported data before re-opening. Never migrate a demo store into a live database. The commercial database should normally start fresh in preview mode, then become live only after sign-off.

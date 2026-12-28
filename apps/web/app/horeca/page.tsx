@@ -1,72 +1,20 @@
 import type { Metadata } from "next";
 import { FileCheck2, Truck, ShieldCheck } from "lucide-react";
-import { getSettings } from "@/lib/store";
-import { TOP_CITY_NAMES } from "@venison/core/cities";
+import { ordersEnabled, getMode } from "@/lib/store";
 import { pageMetadata } from "@/lib/seo";
 import { HorecaForm } from "./HorecaForm";
-
 export const dynamic = "force-dynamic";
-
-export function generateMetadata(): Metadata {
-  return pageMetadata({
-    title: "Оленина оптом для ресторанов | HoReCa от ПСК «Оленевод»",
-    description: "Оптовая оленина для ресторанов и HoReCa от 15 кг: скидки −12…−25%, ВСД ФГИС «Меркурий», декларации ЕАЭС, договор и УПД. Мгновенный счёт по заявке.",
-    path: "/horeca"
-  });
-}
-
+export function generateMetadata(): Metadata { return pageMetadata({title:"Оленина для ресторанов и опта",description:"Запрос условий оптовой поставки, документов и маршрута.",path:"/horeca"}); }
 export default function HorecaPage() {
-  const s = getSettings();
-  return (
-    <div className="mx-auto max-w-container px-4 py-14 md:py-20">
-      <p className="text-sm font-semibold uppercase tracking-wide text-accent">B2B · HoReCa</p>
-      <h1 className="mt-2 max-w-[26ch] text-3xl font-bold leading-tight md:text-5xl">Для ресторанов, шеф-поваров и оптовых закупщиков</h1>
-      <p className="prose-measure mt-4 leading-relaxed text-ink2">
-        Оленина собственного производства ПСК «Оленевод» (Воркута) оптом от {s.wholesaleMinKg} кг: стабильные поставки,
-        ветеринарное сопровождение и документы для вашей бухгалтерии. Города поставок — от Воркуты до Дальнего Востока
-        ({TOP_CITY_NAMES.slice(0, 6).join(", ")} и далее по всей России в термобоксах −18 °C).
-      </p>
-
-      <div className="mt-10 grid gap-5 md:grid-cols-3">
-        <div className="card p-6">
-          <ShieldCheck size={26} strokeWidth={1.5} aria-hidden className="text-accent" />
-          <h2 className="mt-3 text-lg font-semibold">ФГИС «Меркурий» и декларации</h2>
-          <p className="mt-2 text-ink2">Каждая партия — с ветеринарно-сопроводительными документами. Декларации соответствия ЕАЭС предоставим по запросу.</p>
-        </div>
-        <div className="card p-6">
-          <FileCheck2 size={26} strokeWidth={1.5} aria-hidden className="text-accent" />
-          <h2 className="mt-3 text-lg font-semibold">Договор и УПД</h2>
-          <p className="mt-2 text-ink2">Договор поставки, счета на оплату, УПД / ТОРГ-12 и полный пакет закрывающих документов.</p>
-        </div>
-        <div className="card p-6">
-          <Truck size={26} strokeWidth={1.5} aria-hidden className="text-accent" />
-          <h2 className="mt-3 text-lg font-semibold">Холодовая цепь −18 °C</h2>
-          <p className="mt-2 text-ink2">Термобоксы с хладоэлементами под срок вашего города. Доставка по России ТК и самовывоз в Воркуте.</p>
-        </div>
-      </div>
-
-      <section className="mt-14" aria-labelledby="horeca-tiers">
-        <h2 id="horeca-tiers" className="text-2xl font-bold md:text-3xl">Оптовые тарифы</h2>
-        <div className="card mt-6 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="bg-bgalt"><tr><th className="px-5 py-3">Объём заказа</th><th className="px-5 py-3">Скидка от розницы</th><th className="px-5 py-3">Условия</th></tr></thead>
-            <tbody className="tnum">
-              <tr className="border-t border-line"><td className="px-5 py-3 font-semibold">{s.wholesaleMinKg}–49 кг</td><td className="px-5 py-3">−{s.wholesaleTier1Percent}%</td><td className="px-5 py-3">Счёт по заявке, ВСД «Меркурий»</td></tr>
-              <tr className="border-t border-line"><td className="px-5 py-3 font-semibold">50–149 кг</td><td className="px-5 py-3">−{s.wholesaleTier2Percent}%</td><td className="px-5 py-3">Договор поставки, приоритет отгрузки</td></tr>
-              <tr className="border-t border-line"><td className="px-5 py-3 font-semibold">150+ кг</td><td className="px-5 py-3">−{s.wholesaleTier3Percent}%</td><td className="px-5 py-3">Индивидуальный контракт и график поставок</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-3 text-sm text-ink2">Скидка применяется к суммарному весу заказа: например, стейк-медальон 400 г оптом дешевле на {s.wholesaleTier1Percent}% уже с {s.wholesaleMinKg} кг. Точную цену по выбранным отрубам подтвердит менеджер и выставит счёт.</p>
-      </section>
-
-      <section className="mt-14" aria-labelledby="horeca-form-title">
-        <h2 id="horeca-form-title" className="text-2xl font-bold md:text-3xl">Заявка и счёт за минуту</h2>
-        <p className="prose-measure mt-3 text-ink2">Заполните форму — заявка сразу попадёт менеджеру в Telegram, а предварительный счёт можно скачать автоматически.</p>
-        <div className="mt-6">
-          <HorecaForm />
-        </div>
-      </section>
+  return <div className="mx-auto max-w-container px-4 py-14 md:py-20">
+    <p className="eyebrow">Для профессиональной кухни / B2B</p>
+    <h1 className="display mt-3 max-w-[25ch] text-4xl md:text-6xl">Оленина для ресторанов и закупщиков</h1>
+    <p className="prose-measure mt-5 text-lg text-ink2">Запросите нужный объём, отруб и требования к поставке. Ассортимент, цена, документы и безопасный маршрут согласовываются с продавцом индивидуально.</p>
+    <div className="mt-10 grid gap-5 md:grid-cols-3">
+      <section className="card p-6"><ShieldCheck className="text-accent" aria-hidden/><h2 className="mt-4 text-xl font-bold">Маркировка и документы</h2><p className="mt-2 text-ink2">Укажите документы и параметры партии, необходимые вашему предприятию. Наличие подтверждается до отгрузки.</p></section>
+      <section className="card p-6"><FileCheck2 className="text-accent" aria-hidden/><h2 className="mt-4 text-xl font-bold">Условия поставки</h2><p className="mt-2 text-ink2">Согласуйте спецификацию и стоимость. Предварительная заявка — не счёт к оплате.</p></section>
+      <section className="card p-6"><Truck className="text-accent" aria-hidden/><h2 className="mt-4 text-xl font-bold">Холодовая цепь</h2><p className="mt-2 text-ink2">Маршрут и температурный режим проверяются для каждого заказа.</p></section>
     </div>
-  );
+    <section className="mt-12"><h2 className="text-2xl font-bold">Запрос коммерческого предложения</h2>{ordersEnabled() ? <div className="mt-5"><HorecaForm demo={getMode()==="demo"}/></div> : <p className="mt-4 text-ink2">Приём заявок пока закрыт.</p>}</section>
+  </div>;
 }

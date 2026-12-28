@@ -1,11 +1,12 @@
 import { Notifier } from "@venison/core";
-import { getSettings } from "./store";
+import { commerceEnabled, getSettings } from "./store";
 
 /**
  * Best-effort admin Telegram notification. Never throws: a broken/absent
  * Telegram integration must not fail orders or payments.
  */
 export async function notifyAdmin(text: string): Promise<boolean> {
+  if (!commerceEnabled()) return false;
   const chatId = process.env.TELEGRAM_ADMIN_CHAT_ID ?? "";
   if (!chatId) return false;
   try {
@@ -21,6 +22,6 @@ export function orderAlertText(kind: "created" | "paid", order: { number: string
   const brand = getSettings().brand;
   const rub = new Intl.NumberFormat("ru-RU").format(order.totalRub);
   return kind === "created"
-    ? `${brand}: новый заказ ${order.number} на ${rub} ₽ (тел. ${order.customerPhone})`
-    : `${brand}: заказ ${order.number} оплачен (${rub} ₽, тел. ${order.customerPhone})`;
+    ? `${brand}: новый заказ ${order.number} на ${rub} ₽`
+    : `${brand}: заказ ${order.number} оплачен (${rub} ₽)`;
 }

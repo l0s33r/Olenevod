@@ -2,10 +2,11 @@
 import { statSync } from "node:fs";
 import { dirname } from "node:path";
 
+const database = process.env.STORE_DATABASE || process.env.DATA_FILE;
 const file = process.env.WORKER_HEARTBEAT_FILE
-  || (process.env.DATA_FILE ? `${dirname(process.env.DATA_FILE)}/worker-heartbeat` : "");
+  || (database ? `${dirname(database)}/worker-heartbeat` : "");
 if (!file) {
-  console.error("WORKER_HEARTBEAT_FILE/DATA_FILE not set");
+  console.error("WORKER_HEARTBEAT_FILE/STORE_DATABASE not set");
   process.exit(1);
 }
 try {

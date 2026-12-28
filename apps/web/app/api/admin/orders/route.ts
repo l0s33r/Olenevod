@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { OrderStatus } from "@venison/core";
-import { getStore, addAudit } from "@/lib/store";
+import { saleableVariant, type OrderStatus } from "@venison/core";
+import { getStore, addAudit, getMode } from "@/lib/store";
 import { notifyAdmin, orderAlertText } from "@/lib/notify";
 import { requireAdmin, unauthorized } from "../guard";
 
@@ -10,7 +10,8 @@ const schema = z.object({
   toStatus: z.enum(["NEW", "AWAITING_PAYMENT", "PAID", "PACKING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"]).optional(),
   trackingNumber: z.string().max(80).optional(),
   commit: z.boolean().optional(),
-  release: z.boolean().optional()
+  release: z.boolean().optional(),
+  quoteDeliveryRub: z.number().int().min(0).max(1000000).optional()
 });
 
 export async function POST(req: Request) {
@@ -21,18 +22,10 @@ export async function POST(req: Request) {
   const store = getStore();
   const { orderId, toStatus, trackingNumber, commit, release } = parsed.data;
   try {
-    let order = store.getOrderById(orderId);
-    if (!order) return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
-    if (trackingNumber !== undefined) {
-      const stored = store.orders.find((o) => o.id === orderId)!;
-      stored.trackingNumber = trackingNumber || undefined;
-      order = store.getOrderById(orderId)!;
-    }
-    if (commit) order = store.commitOrder(orderId, session.email);
-    if (release) order = store.releaseOrder(orderId, session.email, "Отмена администратором");
-    if (toStatus && toStatus !== order.status) {
-      order = store.transitionOrder(orderId, toStatus as OrderStatus, session.email);
-    }
+    const before=store.getOrderById(orderId);
+    if (!before) return NextResponse.json({ error: "Заказ не найден" }, { status: 404 });
+    if(getMode()!=="demo" && (commit || toStatus==="PAID" || toStatus==="PACKING" || toStatus==="SHIPPED") && before.lines.some(line=>!saleableVariant(line))) return NextResponse.json({error:"Проверьте срок годности зарезервированной партии; исполнение заблокировано."},{status:409});
+    const order = store.updateOrder(orderId, { toStatus: toStatus as OrderStatus | undefined, trackingNumber, commit, release, quoteDeliveryRub: parsed.data.quoteDeliveryRub }, session.email);
     addAudit(session.email, "Заказ обновлён", `${order.number} -> ${order.status}`);
     if (commit || toStatus === "PAID") void notifyAdmin(orderAlertText("paid", order));
     return NextResponse.json({ ok: true, order: store.getOrderById(orderId) });

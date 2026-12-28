@@ -1,6 +1,6 @@
-# Photo attribution (free licenses)
+# Historical photo attribution — demo illustrations only
 
-Photos were selected from freely licensed sources. During the build, the official Olenevod cooperative VK community returned CAPTCHA/418 without authentication, so the storefront uses freely licensed photos (Wikimedia Commons and Pexels) with attribution below. When available, the company's own photos can be uploaded through `/admin` to replace these files without code changes.
+These illustrative files were inherited from the previous project. Some depict beef, other meats or generic food and are not actual Olenevod product photographs. Do not present them as verified product images. The listed licenses are historical attribution; confirm source rights before using them outside the demo. During the build, the official Olenevod cooperative VK community returned CAPTCHA/418 without authentication, so the storefront uses freely licensed photos (Wikimedia Commons and Pexels) with attribution below. When available, the company's own photos can be uploaded through `/admin` to replace these files without code changes.
 
 | File | Source | Author | License |
 |---|---|---|---|

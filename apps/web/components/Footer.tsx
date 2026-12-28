@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Brandmark } from "./Brandmark";
 import { Send, Users } from "lucide-react";
-import { getSettings } from "@/lib/store";
+import { getSettings, commerceEnabled } from "@/lib/store";
 
 export function Footer() {
   const s = getSettings();
@@ -10,7 +10,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-container gap-10 px-4 py-14 md:grid-cols-4">
         <div>
           <p className="flex items-center gap-2 text-lg font-bold"><Brandmark size={26} tone="light" /> {s.brand}</p>
-          <p className="mt-3 max-w-[34ch] text-sm text-white/70">Оленина из Воркуты с доставкой по всей России в термобоксах.</p>
+          <p className="mt-3 max-w-[34ch] text-sm text-white/70">Воркутинская оленина. Доставка по России — по запросу и согласованию.</p>
         </div>
         <nav aria-label="Магазин">
           <p className="mb-3 font-semibold">Магазин</p>
@@ -35,13 +35,13 @@ export function Footer() {
         <div>
           <p className="mb-3 font-semibold">Мы на связи</p>
           <ul className="mb-4 space-y-2 text-sm">
-            {s.socialVk && (
+            {commerceEnabled() && s.socialVk && (
               <li><a className="inline-flex min-h-[44px] items-center gap-2 text-white/85 hover:text-white" href={s.socialVk} target="_blank" rel="noreferrer"><Users size={17} strokeWidth={1.5} aria-hidden />ВКонтакте</a></li>
             )}
-            {s.socialTelegramChannel && (
+            {commerceEnabled() && s.socialTelegramChannel && (
               <li><a className="inline-flex min-h-[44px] items-center gap-2 text-white/85 hover:text-white" href={s.socialTelegramChannel} target="_blank" rel="noreferrer"><Send size={17} strokeWidth={1.5} aria-hidden />Telegram-канал</a></li>
             )}
-            {s.socialTelegramBot && (
+            {commerceEnabled() && s.socialTelegramBot && (
               <li><a className="inline-flex min-h-[44px] items-center gap-2 text-white/85 hover:text-white" href={s.socialTelegramBot} target="_blank" rel="noreferrer"><Send size={17} strokeWidth={1.5} aria-hidden />Telegram-бот магазина</a></li>
             )}
           </ul>
@@ -55,7 +55,7 @@ export function Footer() {
       </div>
       <div className="border-t border-white/15">
         <p className="mx-auto max-w-container px-4 py-5 text-xs text-white/60">
-          © {s.legalName} · ИНН {s.inn} · ОГРН {s.ogrn}. Цены указаны в рублях. Юридические шаблоны — с пометкой для проверки юристом.
+          © {s.legalName} · ИНН {s.inn} · ОГРН {s.ogrn}. Цены указаны в рублях.
         </p>
       </div>
     </footer>

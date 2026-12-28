@@ -10,7 +10,7 @@ import type { Order } from "@venison/core/types";
 
 interface LoginStatus { confirmed: boolean; orders: Order[]; phone?: string; }
 
-export function AccountClient({ botUsername }: { botUsername: string }) {
+export function AccountClient({ botUsername, demo = false }: { botUsername: string; demo?:boolean }) {
   const { add } = useCart();
   const [phone, setPhone] = useState("");
   const [token, setToken] = useState<string | null>(null);
@@ -20,11 +20,12 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
   const [reorderMsg, setReorderMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!demo) return;
     try {
       const savedPhone = localStorage.getItem("olenevod_last_phone");
       if (savedPhone) setPhone(savedPhone);
     } catch { /* ignore */ }
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
     if (!token || status?.confirmed) return;
@@ -32,15 +33,15 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
       try {
         const res = await fetch(`/api/account/login-status?token=${encodeURIComponent(token)}`);
         const data = (await res.json().catch(() => ({}))) as LoginStatus;
-        if (data.confirmed) setStatus(data);
+        if (data.confirmed) { setStatus(data); if (!demo) sessionStorage.setItem("olenevod_account_token",token); }
       } catch { /* polling continues */ }
     }, 2500);
     return () => window.clearInterval(timer);
-  }, [token, status?.confirmed]);
+  }, [token, status?.confirmed, demo]);
 
   async function startLogin() {
-    const normalized = normalizePhone(phone);
-    if (!normalized) { setMessage("Укажите телефон в формате +7 …"); return; }
+    const normalized = demo ? normalizePhone(phone) : undefined;
+    if (demo && !normalized) { setMessage("Укажите телефон в формате +7 …"); return; }
     const res = await fetch("/api/account/login-code", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -51,7 +52,7 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
     setToken(data.token);
     setCode(data.code ?? null);
     setMessage("Код создан. Подтвердите вход в Telegram-боте кнопкой ниже или командой /start с кодом.");
-    try { localStorage.setItem("olenevod_last_phone", normalized); } catch { /* ignore */ }
+    try { if (demo && normalized) localStorage.setItem("olenevod_last_phone", normalized); } catch { /* ignore */ }
   }
 
   async function devConfirm() {
@@ -113,15 +114,14 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
       <section className="card p-6" aria-labelledby="acct-login">
         <h2 id="acct-login" className="flex items-center gap-2 text-lg font-bold"><KeyRound size={20} strokeWidth={1.5} aria-hidden /> Вход по коду из Telegram</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink2">
-          Паролей на сайте нет: одноразовый код подтверждает владение номером телефона через нашего бота.
+          Одноразовая ссылка подтверждает Telegram-аккаунт. Не пересылайте её другим людям.
         </p>
-        <div className="mt-5">
+        {demo && <div className="mt-5">
           <label htmlFor="acct-phone" className="field-label">Телефон</label>
           <input id="acct-phone" type="tel" autoComplete="tel" className="input" placeholder="+7 (___) ___-__-__" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        </div>
+        </div>}
         <p className="mt-3 rounded-xl bg-bgalt px-3 py-2 text-xs leading-relaxed text-ink2" role="note">
-          <strong className="text-ink">Согласие на передачу данных:</strong> телефон передаётся нашему Telegram-боту для подтверждения входа
-          и сохраняется на сервере в России для истории заказов. См. <a className="text-accent underline" href="/privacy" target="_blank" rel="noreferrer">политику конфиденциальности</a> и{" "}
+          <strong className="text-ink">Согласие на передачу данных:</strong> Telegram ID используется для подтверждения входа и связи заказов с аккаунтом. См. <a className="text-accent underline" href="/privacy" target="_blank" rel="noreferrer">политику конфиденциальности</a> и{" "}
           <a className="text-accent underline" href="/consent" target="_blank" rel="noreferrer">согласие</a>; отзыв — в любой момент.
         </p>
         <button type="button" onClick={startLogin} className="btn btn-accent mt-4 w-full"><Send size={18} strokeWidth={1.5} aria-hidden />Получить код входа</button>
@@ -136,7 +136,7 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
             <a href={deepLink} target="_blank" rel="noreferrer" className="btn btn-dark w-full">Подтвердить в Telegram</a>
           </p>
         )}
-        {token && !status?.confirmed && (
+        {demo && token && !status?.confirmed && (
           <button type="button" onClick={devConfirm} className="btn btn-ghost mt-3 w-full">
             <RefreshCcw size={17} strokeWidth={1.5} aria-hidden /> Подтвердить без Telegram (dev)
           </button>
@@ -149,7 +149,7 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
         <h2 id="acct-orders" className="text-xl font-bold">Мои заказы</h2>
         {reorderMsg && <p className="mt-3 text-sm" role="status">{reorderMsg}</p>}
         {!status?.confirmed && (
-          <p className="card mt-4 p-6 text-ink2">После подтверждения входа здесь появятся заказы с этого номера телефона.</p>
+          <p className="card mt-4 p-6 text-ink2">После подтверждения входа здесь появятся связанные с аккаунтом заказы.</p>
         )}
         {status?.confirmed && status.orders.length === 0 && (
           <p className="card mt-4 p-6 text-ink2">Заказов пока нет. <Link href="/catalog" className="font-semibold text-accent hover:underline">Заглянуть в каталог</Link></p>

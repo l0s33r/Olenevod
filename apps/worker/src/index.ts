@@ -1,47 +1,32 @@
 import cron from "node-cron";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { Store, Notifier } from "@venison/core";
+import { Store, Notifier, isCommercialLive, isPublished, saleableVariant, persistentStorePath, validateRuntimeEnvironment, type Settings } from "@venison/core";
+
 import { createWorkerJobs } from "./jobs.js";
-
+validateRuntimeEnvironment();
+const databasePath = persistentStorePath();
+const store = new Store(undefined, undefined, {persistFile: databasePath});
+const notifier = new Notifier(process.env);
 const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID ?? "";
-const threshold = Number(process.env.LOW_STOCK_THRESHOLD ?? 3);
-const store = new Store(undefined, undefined, { persistFile: process.env.DATA_FILE || undefined });
-const notifier = new Notifier(process.env as Record<string, string | undefined>);
-const jobs = createWorkerJobs(store, (chat, text) => notifier.sendTelegram(chat, text), adminChatId, threshold);
-
-console.log("[worker] demo store: worker has its OWN in-memory Store — no shared data with web/bot yet; jobs act only on worker-local data until Postgres (packages/db) is wired. See docs/DEPLOY.md.");
-const heartbeatFile = process.env.WORKER_HEARTBEAT_FILE || (process.env.DATA_FILE ? `${dirname(process.env.DATA_FILE)}/worker-heartbeat` : undefined);
-function heartbeat(): void {
+const heartbeatFile = process.env.WORKER_HEARTBEAT_FILE || (databasePath ? dirname(databasePath)+"/worker-heartbeat" : undefined);
+const jobs=createWorkerJobs(store,(chat,text)=>notifier.sendTelegram(chat,text),adminChatId,isPublished,v=>saleableVariant(v)?v.onHand-v.reserved:0);
+function heartbeat() {
   if (!heartbeatFile) return;
-  try {
-    mkdirSync(dirname(heartbeatFile), { recursive: true });
-    writeFileSync(heartbeatFile, new Date().toISOString());
-  } catch { /* healthcheck will surface persistent failures */ }
+  mkdirSync(dirname(heartbeatFile),{recursive:true});
+  writeFileSync(heartbeatFile,new Date().toISOString(),{mode:0o600});
 }
-heartbeat();
-console.log("[worker] jobs scheduled: expire every minute, low-stock every 15 min, back-in-stock every 5 min");
-
-const tasks = [
-  cron.schedule("* * * * *", () => {
-    heartbeat();
-    const expired = jobs.runExpire();
-    if (expired.length) console.log(`[worker] expired reservations: ${expired.join(", ")}`);
-  }),
-  cron.schedule("*/15 * * * *", () => {
-    const { alerted } = jobs.runLowStock();
-    if (alerted.length) console.log(`[worker] low stock alerts: ${alerted.join(", ")}`);
-  }),
-  cron.schedule("*/5 * * * *", () => {
-    const sent = jobs.runBackInStock();
-    if (sent) console.log(`[worker] back-in-stock notifications queued: ${sent}`);
-  })
-];
-
-const shutdown = () => {
-  console.log("[worker] shutting down");
-  for (const t of tasks) t.stop();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+function expire() {
+  try {jobs.runExpire();heartbeat();} catch {console.error("[worker] reservation cleanup failed");}
+}
+async function notify() {
+  try {
+    const settings=store.getConfiguration<{settings?:Settings}>()?.settings;
+    if(settings && isCommercialLive(settings) && adminChatId && process.env.TELEGRAM_BOT_TOKEN) await jobs.runNotifications(settings.lowStockThreshold);
+  } catch {console.error("[worker] notification check failed");}
+}
+expire();
+const tasks = [cron.schedule("* * * * *",expire),cron.schedule("*/5 * * * *",()=>void notify())];
+console.log("[worker] shared store: reservation cleanup and staff notification checks active");
+const shutdown=()=>{for(const task of tasks)task.stop();process.exit(0);};
+process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);

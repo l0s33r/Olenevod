@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { randomUUID, randomInt } from "node:crypto";
+import { SnapshotDatabase } from "./snapshot-db.js";
 import type {
   HorecaLead, LoginCode, Order, OrderEvent, OrderStatus, PickupPoint, Product, StockMovement, Variant, WaitlistEntry
 } from "./types.js";
@@ -26,19 +25,15 @@ export interface CreateOrderInput {
   marketingConsent?: boolean;
   ttlMinutes: number;
   initialStatus?: OrderStatus;
+  enforceCurrentPrice?: boolean;
+  quotePending?: boolean;
+  idempotencyKey?: string;
 }
 
 function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)) as T; }
 
-/**
- * In-memory store with atomic reservation semantics.
- * The critical reservation section is fully synchronous (and additionally
- * serialised per-variant by a promise queue), mirroring the SQL contract:
- *   UPDATE product_variant SET reserved = reserved + :qty
- *   WHERE id = :id AND on_hand - reserved >= :qty
- * Production (Postgres/Prisma) uses the same conditional update inside a
- * transaction — see packages/db/src/index.ts.
- */
+/** Snapshot schema persisted atomically by SQLite (WAL) in the deployed
+ * single-host store. The Prisma package is not part of the runtime. */
 export interface StoreSnapshot {
   products: Product[];
   orders: Order[];
@@ -47,6 +42,7 @@ export interface StoreSnapshot {
   loginCodes: LoginCode[];
   pickupPoints: PickupPoint[];
   horecaLeads: HorecaLead[];
+  configuration?: unknown;
 }
 
 export class Store {
@@ -57,77 +53,99 @@ export class Store {
   loginCodes: LoginCode[] = [];
   pickupPoints: PickupPoint[];
   horecaLeads: HorecaLead[] = [];
-  private queues = new Map<string, Promise<unknown>>();
-  private persistFile?: string;
-  private loadedMtimeMs = 0;
+  private database?: SnapshotDatabase<StoreSnapshot>;
+  private revision = -1;
+  private transactionDepth = 0;
+  private configuration?: unknown;
 
-  /**
-   * Optional JSON file persistence for pilot deployments (single-process):
-   * when persistFile is set, the full store snapshot is written atomically
-   * (tmp + rename) after every mutation and loaded on boot, so orders and
-   * stock survive web restarts without a database. Not multi-process safe:
-   * bot/worker keep their own stores (see docs/DEPLOY.md).
+  /** In-memory mode is confined to local demos and tests. Set persistFile for
+   * every web/bot/worker on a single host: writes are serialized by SQLite.
    */
   constructor(seedProducts: Product[] = PRODUCTS, seedPickupPoints: PickupPoint[] = PICKUP_POINTS, opts?: { persistFile?: string }) {
     this.products = clone(seedProducts);
     this.pickupPoints = clone(seedPickupPoints);
-    this.persistFile = opts?.persistFile;
-    if (this.persistFile && existsSync(this.persistFile)) this.loadSnapshot();
-  }
-
-  private loadSnapshot(): void {
-    if (!this.persistFile) return;
-    try {
-      const snap = JSON.parse(readFileSync(this.persistFile, "utf-8")) as Partial<StoreSnapshot>;
-      if (Array.isArray(snap.products) && snap.products.length > 0) this.products = snap.products;
-      if (Array.isArray(snap.orders)) this.orders = snap.orders;
-      if (Array.isArray(snap.movements)) this.movements = snap.movements;
-      if (Array.isArray(snap.waitlist)) this.waitlist = snap.waitlist;
-      if (Array.isArray(snap.loginCodes)) this.loginCodes = snap.loginCodes;
-      if (Array.isArray(snap.pickupPoints) && snap.pickupPoints.length > 0) this.pickupPoints = snap.pickupPoints;
-      if (Array.isArray(snap.horecaLeads)) this.horecaLeads = snap.horecaLeads;
-      this.loadedMtimeMs = statSync(this.persistFile).mtimeMs;
-    } catch (e) {
-      console.error("[store] persistence load failed, keeping memory state:", e instanceof Error ? e.message : e);
+    if (opts?.persistFile) {
+      this.database = new SnapshotDatabase(opts.persistFile, this.snapshot());
+      this.refreshIfNewer();
     }
   }
 
-  /**
-   * Multi-process pilot mode: web/bot/worker may share one DATA_FILE.
-   * Reloads the snapshot when another process wrote it more recently
-   * (checked via file mtime). Single-process atomicity is unchanged;
-   * simultaneous cross-process writes remain last-writer-wins (documented
-   * pilot limitation - full Postgres is the scale-out path).
-   */
+  private snapshot(): StoreSnapshot {
+    return {
+      products: this.products, orders: this.orders, movements: this.movements,
+      waitlist: this.waitlist, loginCodes: this.loginCodes, pickupPoints: this.pickupPoints,
+      horecaLeads: this.horecaLeads, configuration: this.configuration
+    };
+  }
+
+  private applySnapshot(snap: StoreSnapshot): void {
+    for (const key of ["products", "orders", "movements", "waitlist", "loginCodes", "pickupPoints", "horecaLeads"] as const) {
+      if (!Array.isArray(snap[key])) throw new Error(`Invalid store snapshot: ${key}`);
+    }
+    this.products = snap.products;
+    this.orders = snap.orders;
+    this.movements = snap.movements;
+    this.waitlist = snap.waitlist;
+    this.loginCodes = snap.loginCodes;
+    this.pickupPoints = snap.pickupPoints;
+    this.horecaLeads = snap.horecaLeads;
+    this.configuration = snap.configuration;
+  }
+
   refreshIfNewer(): void {
-    if (!this.persistFile) return;
-    try {
-      if (!existsSync(this.persistFile)) return;
-      const mtime = statSync(this.persistFile).mtimeMs;
-      if (mtime > this.loadedMtimeMs) this.loadSnapshot();
-    } catch { /* transient read errors must not break checkout paths */ }
-  }
-
-  persist(): void {
-    if (!this.persistFile) return;
-    try {
-      const snap: StoreSnapshot = {
-        products: this.products, orders: this.orders, movements: this.movements,
-        waitlist: this.waitlist, loginCodes: this.loginCodes,
-        pickupPoints: this.pickupPoints, horecaLeads: this.horecaLeads
-      };
-      const dir = dirname(this.persistFile);
-      mkdirSync(dir, { recursive: true });
-      const tmp = `${this.persistFile}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify(snap));
-      renameSync(tmp, this.persistFile);
-      try { this.loadedMtimeMs = statSync(this.persistFile).mtimeMs; } catch { /* ignore */ }
-    } catch (e) {
-      console.error("[store] persistence write failed:", e instanceof Error ? e.message : e);
+    if (!this.database || this.transactionDepth) return;
+    const row = this.database.read();
+    if (row.revision !== this.revision) {
+      this.applySnapshot(row.payload);
+      this.revision = row.revision;
     }
   }
+
+  /** Execute a synchronous mutation atomically across the entire shared store.
+   * Never await network or other asynchronous work while this lock is held.
+   * A failed operation rolls back both in-memory and persistent state. */
+  transaction<T>(operation: () => T): T {
+    if (this.transactionDepth) return operation();
+    this.refreshIfNewer();
+    const before = clone(this.snapshot());
+    this.transactionDepth++;
+    try {
+      const run = () => {
+        const value = operation();
+        if (value instanceof Promise) throw new Error("Store transaction must be synchronous");
+        return value;
+      };
+      if (!this.database) return run();
+      const result = this.database.write((state) => {
+        this.applySnapshot(state);
+        const value = run();
+        return { payload: this.snapshot(), value };
+      });
+      this.revision = result.revision;
+      return result.value;
+    } catch (error) {
+      this.applySnapshot(before);
+      // Force a refresh after another process may have committed.
+      this.revision = -1;
+      throw error;
+    } finally {
+      this.transactionDepth--;
+    }
+  }
+
+  getConfiguration<T>(): T | undefined {
+    this.refreshIfNewer();
+    return this.configuration === undefined ? undefined : clone(this.configuration) as T;
+  }
+
+  setConfiguration(configuration: unknown): void {
+    this.transaction(() => { this.configuration = clone(configuration); });
+  }
+
+  close(): void { this.database?.close(); }
 
   activePickupPoints(city?: string): PickupPoint[] {
+    this.refreshIfNewer();
     return this.pickupPoints
       .filter((p) => p.active && (!city || p.city.toLowerCase() === city.trim().toLowerCase()))
       .sort((a, b) => a.sort - b.sort)
@@ -135,44 +153,41 @@ export class Store {
   }
 
   addPickupPoint(input: Omit<PickupPoint, "id">): PickupPoint {
-    const point: PickupPoint = { ...input, id: randomUUID() };
-    this.pickupPoints.push(point);
-    this.persist();
-    return clone(point);
+    return this.transaction(() => {
+      const point: PickupPoint = { ...input, id: randomUUID() };
+      this.pickupPoints.push(point);
+      return clone(point);
+    });
   }
 
   setPickupPointActive(id: string, active: boolean): PickupPoint | undefined {
-    const point = this.pickupPoints.find((p) => p.id === id);
-    if (!point) return undefined;
-    point.active = active;
-    this.persist();
-    return clone(point);
+    return this.transaction(() => {
+      const point = this.pickupPoints.find((p) => p.id === id);
+      if (!point) return undefined;
+      point.active = active;
+      return clone(point);
+    });
   }
 
   createHorecaLead(input: Omit<HorecaLead, "id" | "number" | "token" | "status" | "createdAt">): HorecaLead {
-    const lead: HorecaLead = {
-      ...input,
-      id: randomUUID(),
-      number: "B2B-" + String(this.horecaLeads.length + 1).padStart(5, "0"),
-      token: randomUUID().replace(/-/g, ""),
-      status: "NEW",
-      createdAt: new Date().toISOString()
-    };
-    this.horecaLeads.push(lead);
-    this.persist();
-    return clone(lead);
+    return this.transaction(() => {
+      const lead: HorecaLead = {
+        ...input,
+        id: randomUUID(),
+        number: "B2B-" + String(this.horecaLeads.length + 1).padStart(5, "0"),
+        token: randomUUID().replace(/-/g, ""),
+        status: "NEW",
+        createdAt: new Date().toISOString()
+      };
+      this.horecaLeads.push(lead);
+      return clone(lead);
+    });
   }
 
   getHorecaLeadByToken(token: string): HorecaLead | undefined {
+    this.refreshIfNewer();
     const lead = this.horecaLeads.find((l) => l.token === token);
     return lead ? clone(lead) : undefined;
-  }
-
-  private enqueue<T>(key: string, fn: () => T): Promise<T> {
-    const prev = this.queues.get(key) ?? Promise.resolve();
-    const run = prev.then(() => fn());
-    this.queues.set(key, run.then(() => undefined, () => undefined));
-    return run;
   }
 
   findVariant(variantId: string): Variant | undefined {
@@ -185,6 +200,7 @@ export class Store {
   }
 
   findVariantBySku(sku: string): Variant | undefined {
+    this.refreshIfNewer();
     for (const p of this.products) {
       const v = p.variants.find((x) => x.sku === sku);
       if (v) return v;
@@ -211,14 +227,26 @@ export class Store {
 
   /** Atomic conditional reservation across all lines: either all lines reserve or none does. */
   async createOrder(input: CreateOrderInput): Promise<Order> {
-    // Serialise per first variant to keep behaviour deterministic under concurrency;
-    // the check-and-set itself is synchronous, so no interleaving can oversell.
-    const keys = input.lines.map((l) => l.variantId).sort().join(",");
-    return this.enqueue(keys || "order", () => this.createOrderSync(input));
+    return this.createOrderAtomic(input);
+  }
+
+  createOrderAtomic(input: CreateOrderInput): Order {
+    return this.transaction(() => this.createOrderSync(input));
   }
 
   private createOrderSync(input: CreateOrderInput): Order {
     this.refreshIfNewer();
+    if (input.idempotencyKey) {
+      const existing = this.orders.find((order) => order.idempotencyKey === input.idempotencyKey);
+      if (existing) {
+        const expected = JSON.stringify(input.lines.map((line) => [line.variantId, line.qty]).sort());
+        const actual = JSON.stringify(existing.lines.map((line) => [line.variantId, line.qty]).sort());
+        if (existing.customerPhone !== input.customerPhone || existing.address !== input.address || expected !== actual) {
+          throw new Error("Повторный запрос не совпадает с исходным заказом");
+        }
+        return clone(existing);
+      }
+    }
     if (input.lines.length === 0) throw new Error("Заказ пуст");
     // Validate all lines first (no partial reservation).
     const resolved: { variant: Variant; qty: number }[] = [];
@@ -236,9 +264,10 @@ export class Store {
       resolved.push({ variant, qty });
     }
     // Conditional update phase.
+    const orderId = randomUUID();
     for (const { variant, qty } of resolved) {
       variant.reserved += qty;
-      this.logMovement({ variantId: variant.id, type: "RESERVE", qty, batch: variant.batch });
+      this.logMovement({ variantId: variant.id, type: "RESERVE", qty, orderId, batch: variant.batch });
     }
     const productById = new Map(this.products.map((p) => [p.id, p]));
     const lines = resolved.map(({ variant, qty }) => ({
@@ -246,11 +275,19 @@ export class Store {
       productName: productById.get(variant.productId)?.name ?? variant.productId,
       label: variant.label,
       qty,
-      unitPriceRub: variant.priceRub
+      unitPriceRub: variant.priceRub, batch: variant.batch, expiresAt: variant.expiresAt
     }));
+    const currentSubtotal = lines.reduce((total, line) => total + line.qty * line.unitPriceRub, 0);
+    if (input.enforceCurrentPrice && currentSubtotal !== input.subtotalRub) {
+      throw new Error("Цена изменилась. Обновите корзину и повторите заказ.");
+    }
+    if (![input.subtotalRub, input.discountRub, input.deliveryRub].every(Number.isSafeInteger) ||
+        input.subtotalRub < 0 || input.discountRub < 0 || input.discountRub > input.subtotalRub || input.deliveryRub < 0) {
+      throw new Error("Некорректная сумма заказа");
+    }
     const totalRub = input.subtotalRub - input.discountRub + input.deliveryRub;
     const order: Order = {
-      id: randomUUID(),
+      id: orderId,
       token: randomUUID().replace(/-/g, ""),
       number: "TG-" + String(this.orders.length + 1).padStart(6, "0"),
       status: input.initialStatus ?? "NEW",
@@ -268,6 +305,8 @@ export class Store {
       deliveryZoneId: input.deliveryZoneId,
       deliveryProvider: input.deliveryProvider,
       paymentProvider: input.paymentProvider,
+      quotePending: input.quotePending ?? false,
+      idempotencyKey: input.idempotencyKey,
       comment: input.comment,
       marketingConsent: input.marketingConsent ?? false,
       reservationExpiresAt: new Date(Date.now() + input.ttlMinutes * 60000).toISOString(),
@@ -276,12 +315,7 @@ export class Store {
       events: []
     };
     this.orders.push(order);
-    for (const { variant, qty } of resolved) {
-      const m = this.movements.find((x) => x.type === "RESERVE" && x.variantId === variant.id && x.qty === qty);
-      if (m) m.orderId = order.id;
-    }
     this.addEvent(order, "system", "Заказ создан, товар зарезервирован", order.status);
-    this.persist();
     return clone(order);
   }
 
@@ -298,129 +332,189 @@ export class Store {
   }
 
   transitionOrder(orderId: string, to: OrderStatus, actor: string, meta?: string): Order {
-    this.refreshIfNewer();
-    const order = this.orders.find((x) => x.id === orderId);
-    if (!order) throw new Error("Заказ не найден");
-    const from = order.status;
-    assertTransition(from, to);
-    order.status = to;
-    const ev: OrderEvent = {
-      id: randomUUID(), orderId: order.id, actor,
-      action: meta ?? `Статус изменён: ${from} -> ${to}`,
-      fromStatus: from, toStatus: to, createdAt: new Date().toISOString()
-    };
-    order.events.push(ev);
-    this.persist();
-    return clone(order);
+    return this.transaction(() => {
+      this.refreshIfNewer();
+      const order = this.orders.find((x) => x.id === orderId);
+      if (!order) throw new Error("Заказ не найден");
+      const from = order.status;
+      assertTransition(from, to);
+      order.status = to;
+      const ev: OrderEvent = {
+        id: randomUUID(), orderId: order.id, actor,
+        action: meta ?? `Статус изменён: ${from} -> ${to}`,
+        fromStatus: from, toStatus: to, createdAt: new Date().toISOString()
+      };
+      order.events.push(ev);
+      return clone(order);
+    });
   }
 
   /** Commit reservation after payment / COD confirmation: onHand -= qty, reserved -= qty. */
   commitOrder(orderId: string, actor = "system"): Order {
-    this.refreshIfNewer();
-    const order = this.orders.find((x) => x.id === orderId);
-    if (!order) throw new Error("Заказ не найден");
-    if (order.reservedCommitted) return clone(order);
-    for (const line of order.lines) {
-      const v = this.findVariant(line.variantId);
-      if (!v) continue;
-      v.onHand = Math.max(0, v.onHand - line.qty);
-      v.reserved = Math.max(0, v.reserved - line.qty);
-      this.logMovement({ variantId: v.id, type: "SALE", qty: line.qty, orderId: order.id, batch: v.batch });
-    }
-    order.reservedCommitted = true;
-    order.reservationExpiresAt = undefined;
-    this.addEvent(order, actor, "Резерв подтверждён (продажа)");
-    this.persist();
-    return clone(order);
+    return this.transaction(() => {
+      this.refreshIfNewer();
+      const order = this.orders.find((x) => x.id === orderId);
+      if (!order) throw new Error("Заказ не найден");
+      if (order.status === "CANCELLED" || order.status === "REFUNDED" || order.quotePending || order.reservationReleased) throw new Error("Заказ нельзя подтвердить");
+      if (order.reservedCommitted) return clone(order);
+      if (order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() <= Date.now()) throw new Error("Истёк срок резерва");
+      for (const line of order.lines) {
+        const v = this.findVariant(line.variantId);
+        if (!v || v.onHand < line.qty || v.reserved < line.qty) throw new Error("Резерв повреждён");
+        v.onHand -= line.qty;
+        v.reserved -= line.qty;
+        this.logMovement({ variantId: v.id, type: "SALE", qty: line.qty, orderId: order.id, batch: v.batch });
+      }
+      order.reservedCommitted = true;
+      order.reservationExpiresAt = undefined;
+      this.addEvent(order, actor, "Резерв подтверждён (продажа)");
+      return clone(order);
+    });
   }
 
   releaseOrder(orderId: string, actor = "system", reason = "Отмена"): Order {
-    this.refreshIfNewer();
-    const order = this.orders.find((x) => x.id === orderId);
-    if (!order) throw new Error("Заказ не найден");
-    if (order.reservedCommitted) return clone(order);
-    for (const line of order.lines) {
-      const v = this.findVariant(line.variantId);
-      if (!v) continue;
-      v.reserved = Math.max(0, v.reserved - line.qty);
-      this.logMovement({ variantId: v.id, type: "RELEASE", qty: line.qty, orderId: order.id, reason, batch: v.batch });
-    }
-    order.reservedCommitted = true; // reservation no longer active
-    order.reservationExpiresAt = undefined;
-    this.addEvent(order, actor, `Резерв освобождён (${reason})`);
-    this.persist();
-    return clone(order);
+    return this.transaction(() => {
+      this.refreshIfNewer();
+      const order = this.orders.find((x) => x.id === orderId);
+      if (!order) throw new Error("Заказ не найден");
+      if (order.reservedCommitted) return clone(order);
+      for (const line of order.lines) {
+        const v = this.findVariant(line.variantId);
+        if (!v) continue;
+        v.reserved = Math.max(0, v.reserved - line.qty);
+        this.logMovement({ variantId: v.id, type: "RELEASE", qty: line.qty, orderId: order.id, reason, batch: v.batch });
+      }
+      order.reservedCommitted = true; // reservation no longer active
+      order.reservationReleased = true;
+      order.reservationExpiresAt = undefined;
+      this.addEvent(order, actor, `Резерв освобождён (${reason})`);
+      return clone(order);
+    });
   }
 
   /** Expire unpaid reservations past TTL. Returns affected order ids. */
   expireReservations(now = new Date()): string[] {
-    this.refreshIfNewer();
-    const affected: string[] = [];
-    for (const order of [...this.orders]) {
-      if (order.reservedCommitted || !order.reservationExpiresAt) continue;
-      if (["PAID", "PACKING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"].includes(order.status)) continue;
-      if (new Date(order.reservationExpiresAt) <= now) {
-        this.releaseOrder(order.id, "worker", "Истёк срок резерва");
-        if (order.status === "NEW" || order.status === "AWAITING_PAYMENT") {
-          try { this.transitionOrder(order.id, "CANCELLED", "worker", "Отменён: не оплачен в срок"); } catch { /* already terminal */ }
+    return this.transaction(() => {
+      this.refreshIfNewer();
+      const affected: string[] = [];
+      for (const order of [...this.orders]) {
+        if (order.reservedCommitted || !order.reservationExpiresAt) continue;
+        if (["PAID", "PACKING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"].includes(order.status)) continue;
+        if (new Date(order.reservationExpiresAt) <= now) {
+          this.releaseOrder(order.id, "worker", "Истёк срок резерва");
+          if (order.status === "NEW" || order.status === "AWAITING_PAYMENT") {
+            try { this.transitionOrder(order.id, "CANCELLED", "worker", "Отменён: не оплачен в срок"); } catch { /* already terminal */ }
+          }
+          affected.push(order.id);
         }
-        affected.push(order.id);
       }
-    }
-    return affected;
+      return affected;
+    });
+  }
+
+  setPaymentId(orderId: string, paymentId: string): Order {
+    return this.transaction(() => {
+      const order = this.orders.find((item) => item.id === orderId);
+      if (!order) throw new Error("Заказ не найден");
+      if (order.paymentId && order.paymentId !== paymentId) throw new Error("Заказ уже связан с другим платежом");
+      order.paymentId = paymentId;
+      return clone(order);
+    });
+  }
+
+  confirmPayment(orderId: string, actor: string): Order {
+    return this.transaction(() => {
+      const order = this.orders.find((item) => item.id === orderId);
+      if (!order) throw new Error("Заказ не найден");
+      if (["PAID", "PACKING", "SHIPPED", "DELIVERED"].includes(order.status) && order.reservedCommitted) return clone(order);
+      if (!["NEW", "AWAITING_PAYMENT"].includes(order.status)) throw new Error("Заказ нельзя оплатить");
+      this.commitOrder(orderId, actor);
+      return this.transitionOrder(orderId, "PAID", actor);
+    });
+  }
+
+  updateOrder(orderId: string, change: { toStatus?: OrderStatus; trackingNumber?: string; quoteDeliveryRub?: number; commit?: boolean; release?: boolean }, actor: string): Order {
+    return this.transaction(() => {
+      let order = this.orders.find((item) => item.id === orderId);
+      if (!order) throw new Error("Заказ не найден");
+      if (change.trackingNumber !== undefined) order.trackingNumber = change.trackingNumber || undefined;
+      if (change.quoteDeliveryRub !== undefined) {
+        if (!order.quotePending || !Number.isSafeInteger(change.quoteDeliveryRub) || change.quoteDeliveryRub < 0) throw new Error("Некорректная стоимость доставки");
+        order.deliveryRub = change.quoteDeliveryRub;
+        order.totalRub = order.subtotalRub - order.discountRub + order.deliveryRub;
+        order.quotePending = false;
+        this.addEvent(order, actor, "Стоимость доставки согласована");
+      }
+      if (change.commit && change.release) throw new Error("Несовместимые операции");
+      if (change.toStatus === "PAID" || change.commit) {
+        if (order.paymentProvider === "yookassa") throw new Error("Онлайн-платёж подтверждается только платёжным шлюзом");
+        this.confirmPayment(orderId, actor);
+      } else if (change.release || change.toStatus === "CANCELLED") {
+        if (!order.reservedCommitted) this.releaseOrder(orderId, actor, "Отмена");
+        this.transitionOrder(orderId, "CANCELLED", actor);
+      } else if (change.toStatus && change.toStatus !== order.status) {
+        if (change.toStatus === "PACKING" && !order.reservedCommitted) throw new Error("Сначала подтвердите оплату или COD");
+        this.transitionOrder(orderId, change.toStatus, actor);
+      }
+      order = this.orders.find((item) => item.id === orderId)!;
+      return clone(order);
+    });
   }
 
   // ---- fast stock operations (admin) ----
   receipt(variantId: string, qty: number, batch?: string): Variant {
-    this.refreshIfNewer();
-    const v = this.mustVariant(variantId);
-    if (qty <= 0) throw new Error("Количество должно быть положительным");
-    v.onHand += qty;
-    if (batch) v.batch = batch;
-    this.logMovement({ variantId, type: "RECEIPT", qty, batch });
-    this.notifyWaitlist(variantId);
-    this.persist();
-    return clone(v);
+    return this.transaction(() => {
+      this.refreshIfNewer();
+      const v = this.mustVariant(variantId);
+      if (!Number.isSafeInteger(qty) || qty <= 0) throw new Error("Количество должно быть положительным");
+      v.onHand += qty;
+      if (batch) v.batch = batch;
+      this.logMovement({ variantId, type: "RECEIPT", qty, batch });
+      return clone(v);
+    });
   }
 
   writeOff(variantId: string, qty: number, reason = "Списание"): Variant {
-    const v = this.mustVariant(variantId);
-    if (qty <= 0 || qty > v.onHand - v.reserved) throw new Error("Нельзя списать больше свободного остатка");
-    v.onHand -= qty;
-    this.logMovement({ variantId, type: "WRITE_OFF", qty, reason, batch: v.batch });
-    this.persist();
-    return clone(v);
+    return this.transaction(() => {
+      const v = this.mustVariant(variantId);
+      if (!Number.isSafeInteger(qty) || qty <= 0 || qty > v.onHand - v.reserved) throw new Error("Нельзя списать больше свободного остатка");
+      v.onHand -= qty;
+      this.logMovement({ variantId, type: "WRITE_OFF", qty, reason, batch: v.batch });
+      return clone(v);
+    });
   }
 
   adjust(variantId: string, delta: number, reason = "Корректировка"): Variant {
-    const v = this.mustVariant(variantId);
-    const next = v.onHand + delta;
-    if (next < v.reserved) throw new Error("Остаток не может быть меньше зарезервированного");
-    v.onHand = next;
-    this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason, batch: v.batch });
-    if (delta > 0) this.notifyWaitlist(variantId);
-    this.persist();
-    return clone(v);
+    return this.transaction(() => {
+      const v = this.mustVariant(variantId);
+      if (!Number.isSafeInteger(delta)) throw new Error("Некорректное количество");
+      const next = v.onHand + delta;
+      if (next < v.reserved) throw new Error("Остаток не может быть меньше зарезервированного");
+      v.onHand = next;
+      this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason, batch: v.batch });
+      return clone(v);
+    });
   }
 
   setCount(variantId: string, countedOnHand: number): Variant {
-    const v = this.mustVariant(variantId);
-    if (countedOnHand < v.reserved) throw new Error("Фактический остаток меньше зарезервированного");
-    const delta = countedOnHand - v.onHand;
-    v.onHand = countedOnHand;
-    this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason: "Инвентаризация", batch: v.batch });
-    if (delta > 0) this.notifyWaitlist(variantId);
-    this.persist();
-    return clone(v);
+    return this.transaction(() => {
+      const v = this.mustVariant(variantId);
+      if (!Number.isSafeInteger(countedOnHand) || countedOnHand < v.reserved) throw new Error("Фактический остаток меньше зарезервированного");
+      const delta = countedOnHand - v.onHand;
+      v.onHand = countedOnHand;
+      this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason: "Инвентаризация", batch: v.batch });
+      return clone(v);
+    });
   }
 
   returnStock(variantId: string, qty: number, reason = "Возврат"): Variant {
-    const v = this.mustVariant(variantId);
-    v.onHand += qty;
-    this.logMovement({ variantId, type: "RETURN", qty, reason, batch: v.batch });
-    this.notifyWaitlist(variantId);
-    this.persist();
-    return clone(v);
+    return this.transaction(() => {
+      const v = this.mustVariant(variantId);
+      if (!Number.isSafeInteger(qty) || qty <= 0) throw new Error("Некорректное количество");
+      v.onHand += qty;
+      this.logMovement({ variantId, type: "RETURN", qty, reason, batch: v.batch });
+      return clone(v);
+    });
   }
 
   private mustVariant(variantId: string): Variant {
@@ -430,33 +524,41 @@ export class Store {
   }
 
   addWaitlist(variantId: string, phone: string): WaitlistEntry {
-    this.mustVariant(variantId);
-    const entry: WaitlistEntry = { id: randomUUID(), variantId, phone, notified: false, createdAt: new Date().toISOString() };
-    this.waitlist.push(entry);
-    this.persist();
-    return clone(entry);
+    return this.transaction(() => {
+      this.mustVariant(variantId);
+      const existing = this.waitlist.find((entry) => entry.variantId === variantId && entry.phone === phone && !entry.notified);
+      if (existing) return clone(existing);
+      const entry: WaitlistEntry = { id: randomUUID(), variantId, phone, notified: false, createdAt: new Date().toISOString() };
+      this.waitlist.push(entry);
+      return clone(entry);
+    });
   }
 
   /** Returns pending waitlist phones for a variant and marks them notified. */
   notifyWaitlist(variantId: string): string[] {
-    const phones: string[] = [];
-    for (const w of this.waitlist) {
-      if (w.variantId === variantId && !w.notified) { w.notified = true; phones.push(w.phone); }
-    }
-    return phones;
+    return this.transaction(() => {
+      const phones: string[] = [];
+      for (const w of this.waitlist) {
+        if (w.variantId === variantId && !w.notified) { w.notified = true; phones.push(w.phone); }
+      }
+      return phones;
+    });
   }
 
   createLoginCode(ttlMinutes = 10): LoginCode {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    const now = new Date();
-    const entry: LoginCode = {
-      token: randomUUID().replace(/-/g, ""), code, confirmed: false,
-      createdAt: now.toISOString(),
-      expiresAt: new Date(now.getTime() + ttlMinutes * 60000).toISOString()
-    };
-    this.loginCodes.push(entry);
-    this.persist();
-    return clone(entry);
+    return this.transaction(() => {
+      this.loginCodes = this.loginCodes.filter((entry) => !this.loginCodeExpired(entry));
+      let code = String(randomInt(100000, 1000000));
+      while (this.loginCodes.some((entry) => entry.code === code)) code = String(randomInt(100000, 1000000));
+      const now = new Date();
+      const entry: LoginCode = {
+        token: randomUUID().replace(/-/g, ""), code, confirmed: false,
+        createdAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + ttlMinutes * 60000).toISOString()
+      };
+      this.loginCodes.push(entry);
+      return clone(entry);
+    });
   }
 
   private loginCodeExpired(entry: LoginCode): boolean {
@@ -464,29 +566,33 @@ export class Store {
   }
 
   confirmLoginCodeByCode(code: string, telegramId?: string): LoginCode | undefined {
-    const entry = this.loginCodes.find((c) => c.code === code && !c.confirmed && !this.loginCodeExpired(c));
-    if (!entry) return undefined;
-    entry.confirmed = true;
-    entry.telegramId = telegramId;
-    this.persist();
-    return clone(entry);
+    return this.transaction(() => {
+      const entry = this.loginCodes.find((c) => c.code === code && !c.confirmed && !this.loginCodeExpired(c));
+      if (!entry) return undefined;
+      entry.confirmed = true;
+      entry.telegramId = telegramId;
+      return clone(entry);
+    });
   }
 
   confirmLoginCodeByToken(token: string, telegramId?: string): LoginCode | undefined {
-    const entry = this.loginCodes.find((c) => c.token === token && !c.confirmed && !this.loginCodeExpired(c));
-    if (!entry) return undefined;
-    entry.confirmed = true;
-    entry.telegramId = telegramId;
-    this.persist();
-    return clone(entry);
+    return this.transaction(() => {
+      const entry = this.loginCodes.find((c) => c.token === token && !c.confirmed && !this.loginCodeExpired(c));
+      if (!entry) return undefined;
+      entry.confirmed = true;
+      entry.telegramId = telegramId;
+      return clone(entry);
+    });
   }
 
   getLoginCode(token: string): LoginCode | undefined {
-    const e = this.loginCodes.find((c) => c.token === token);
+    this.refreshIfNewer();
+    const e = this.loginCodes.find((c) => c.token === token && !this.loginCodeExpired(c));
     return e ? clone(e) : undefined;
   }
 
   lowStockVariants(threshold: number): Variant[] {
+    this.refreshIfNewer();
     const out: Variant[] = [];
     for (const p of this.products) for (const v of p.variants) {
       if (v.onHand - v.reserved <= threshold) out.push(clone(v));

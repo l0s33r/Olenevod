@@ -14,11 +14,12 @@ export async function POST(req: Request) {
   const state = getState();
   const emailKey = parsed.data.email.toLowerCase();
   const key = `${getClientIp(req)}:${emailKey}`;
-  if (!rateAllow(state.loginAttempts, key, 5, 60000)) {
+  if (!rateAllow(state.loginAttempts, "ip:"+getClientIp(req), 15, 60000) || !rateAllow(state.loginAttempts, key, 5, 60000)) {
     return NextResponse.json({ error: "Слишком много попыток входа. Подождите минуту." }, { status: 429 });
   }
   const admin = state.admins.find((a) => a.email.toLowerCase() === emailKey);
-  if (!admin || !(await verifyAnyPassword(parsed.data.password, admin.passwordHash))) {
+  const passwordValid = await verifyAnyPassword(parsed.data.password, (admin ?? state.admins[0]).passwordHash);
+  if (!admin || !passwordValid) {
     return NextResponse.json({ error: "Неверный email или пароль" }, { status: 401 });
   }
   state.loginAttempts.delete(key);

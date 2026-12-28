@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
-import { getStore, CATEGORIES } from "@/lib/store";
+import { publicProducts, getMode, CATEGORIES } from "@/lib/store";
 import { ProductCard } from "@/components/ProductCard";
 import { formatPrice } from "@venison/core/pricing";
 import type { Metadata } from "next";
@@ -13,10 +13,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const cat = CATS.find((c) => c.slug === sp.category);
   return pageMetadata({
-    title: cat ? `${cat.name} — купить оленину с доставкой по России | ПСК «Оленевод»` : "Каталог оленины с доставкой по России | ПСК «Оленевод»",
+    title: cat ? `${cat.name} — каталог ПСК «Оленевод»` : "Каталог оленины | ПСК «Оленевод»",
     description: cat
-      ? `${cat.name}: ${cat.description}. Оленина из Воркуты в термобоксах −18 °C по всей России, КБЖУ на каждый товар.`
-      : "Стейки, фарш, колбасы и деликатесы из оленины ПСК «Оленевод» (Воркута) с доставкой по России в термобоксах −18 °C.",
+      ? `${cat.name}: ${cat.description}. Каталог оленины из Воркуты. Условия заказа и доставки уточняются.`
+      : "Стейки, фарш, колбасы и деликатесы из оленины ПСК «Оленевод» (Воркута) ; условия доставки согласовываются до оплаты.",
     path: cat ? `/catalog?category=${cat.slug}` : "/catalog"
   });
 }
@@ -29,8 +29,9 @@ export default async function CatalogPage({
   searchParams: Promise<{ q?: string; category?: string; sort?: string; maxPrice?: string; inStock?: string; page?: string; b2b?: string }>;
 }) {
   const sp = await searchParams;
-  const store = getStore();
-  let products = [...store.products];
+  const allProducts = publicProducts();
+  const demo = getMode() === "demo";
+  let products = [...allProducts];
 
   if (sp.category) products = products.filter((p) => p.categorySlug === sp.category);
   if (sp.q) {
@@ -48,10 +49,10 @@ export default async function CatalogPage({
     default: products.sort((a, b) => Number(b.popular ?? false) - Number(a.popular ?? false));
   }
 
-  const page = Math.max(1, Number(sp.page ?? 1) || 1);
   const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
+  const page = Math.min(totalPages, Math.max(1, Math.trunc(Number(sp.page ?? 1) || 1)));
   const pageProducts = products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const maxCatalogPrice = Math.max(...store.products.flatMap((p) => p.variants.map((v) => v.priceRub)));
+  const maxCatalogPrice = Math.max(0, ...allProducts.flatMap((p) => p.variants.map((v) => v.priceRub)));
 
   function b2bToggleHref(b2b: boolean): string {
     const params = new URLSearchParams();
@@ -79,14 +80,15 @@ export default async function CatalogPage({
   return (
     <div className="mx-auto max-w-container px-4 py-14 md:py-20">
       <h1 className="text-3xl font-bold md:text-4xl">Каталог оленины</h1>
-      <p className="prose-measure mt-3 text-ink2">Замороженные отрубы хранятся при −18 °C, деликатесы — при 0…+8 °C. Срок и температура указаны в каждой карточке.</p>
+      <p className="prose-measure mt-3 text-ink2">Следуйте маркировке конкретной партии. Подтверждённые состав, КБЖУ и условия хранения указываются в карточках товаров.</p>
 
+      {getMode() !== "live" && <p className="mt-3 text-sm text-accent">Демонстрационный ассортимент: данные и изображения не являются предложением продажи.</p>}
       <form method="get" action="/catalog" className="card mt-8 grid gap-4 p-5 md:grid-cols-[1fr_200px_200px_auto] md:items-end" role="search">
         <div>
           <label htmlFor="q" className="field-label">Поиск</label>
           <div className="relative">
             <Search size={18} strokeWidth={1.5} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink2" />
-            <input id="q" name="q" type="search" defaultValue={sp.q ?? ""} placeholder="стейк, фарш, джерки…" className="input pl-10" />
+            <input id="q" name="q" type="search" defaultValue={sp.q ?? ""} placeholder="стейк, фарш, джерки…" className="input !pl-10" />
           </div>
         </div>
         <div>
@@ -120,12 +122,14 @@ export default async function CatalogPage({
         )}
       </form>
 
+      {demo ? <>
       <div className="mt-8 flex flex-wrap items-center gap-2" aria-label="Режим цен">
         <Link href={b2bToggleHref(false)} aria-current={sp.b2b !== "1" ? "true" : undefined} className={`inline-flex min-h-[44px] items-center rounded-full border px-5 font-semibold ${sp.b2b !== "1" ? "border-accent bg-accent text-white" : "border-line bg-white hover:border-ink"}`}>Розница</Link>
-        <Link href={b2bToggleHref(true)} aria-current={sp.b2b === "1" ? "true" : undefined} className={`inline-flex min-h-[44px] items-center rounded-full border px-5 font-semibold ${sp.b2b === "1" ? "border-accent bg-accent text-white" : "border-line bg-white hover:border-ink"}`}>Опт для HoReCa · от 15 кг −12%</Link>
-        <span className="text-sm text-ink2">В оптовом режиме цены со скидкой для ресторанов и закупщиков.</span>
+        <Link href={b2bToggleHref(true)} aria-current={sp.b2b === "1" ? "true" : undefined} className={`inline-flex min-h-[44px] items-center rounded-full border px-5 font-semibold ${sp.b2b === "1" ? "border-accent bg-accent text-white" : "border-line bg-white hover:border-ink"}`}>Опт для HoReCa</Link>
+        <span className="text-sm text-ink2">Учебный пример расчёта оптовой цены.</span>
       </div>
 
+      </> : <p className="mt-8 text-sm text-ink2">Для ресторанов: <Link className="text-link" href="/horeca">запросить оптовые условия</Link>.</p>}
       <p className="tnum mt-6 text-sm text-ink2" aria-live="polite">Найдено товаров: {products.length}</p>
 
       {pageProducts.length === 0 ? (
@@ -136,7 +140,7 @@ export default async function CatalogPage({
         </div>
       ) : (
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {pageProducts.map((p) => <ProductCard key={p.id} product={p} b2b={sp.b2b === "1"} />)}
+          {pageProducts.map((p) => <ProductCard key={p.id} product={p} b2b={demo && sp.b2b === "1"} />)}
         </div>
       )}
 
