@@ -1,5 +1,3 @@
-import type { NextConfig } from "next";
-
 /**
  * CSP is built at request time from NODE_ENV:
  * - development: 'unsafe-eval' is required by React dev/HMR, otherwise
@@ -9,7 +7,8 @@ import type { NextConfig } from "next";
  * is only injected after cookie consent AND a configured metric id
  * (see components/CookieBanner.tsx) — allowing a domain loads nothing.
  */
-export function buildCsp(nodeEnv: string | undefined): string {
+/** @param {string | undefined} nodeEnv */
+export function buildCsp(nodeEnv) {
   const scriptSrc = [
     "'self'",
     "'unsafe-inline'",
@@ -32,7 +31,8 @@ export function buildCsp(nodeEnv: string | undefined): string {
   ].join("; ");
 }
 
-const nextConfig: NextConfig = {
+/** @type {import("next").NextConfig} */
+const nextConfig = {
   // Hide the floating Next.js dev-tools indicator (the small "N" button in dev).
   devIndicators: false,
   poweredByHeader: false,

@@ -55,11 +55,21 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -t olenevod:ci .
-      - run: |
-          docker run -d --name olenevod-ci -e APP_MODE=demo -p 127.0.0.1:3100:3000 olenevod:ci
+      - name: Smoke non-root web and worker with a shared volume
+        run: |
+          docker volume create olenevod-ci-data
+          docker run -d --name olenevod-ci --security-opt no-new-privileges --cap-drop ALL -v olenevod-ci-data:/app/data -e APP_MODE=demo -p 127.0.0.1:3100:3000 olenevod:ci
+          web_ready=0
           for i in $(seq 1 30); do
-            if curl -fs http://127.0.0.1:3100/api/health; then exit 0; fi
+            if curl -fs http://127.0.0.1:3100/api/health; then web_ready=1; break; fi
+            sleep 2
+          done
+          if [ "$web_ready" != 1 ]; then docker logs olenevod-ci; exit 1; fi
+          docker run -d --name olenevod-worker-ci --security-opt no-new-privileges --cap-drop ALL -v olenevod-ci-data:/app/data -e APP_MODE=demo olenevod:ci node apps/worker/dist/index.js
+          for i in $(seq 1 20); do
+            if docker exec olenevod-worker-ci node /app/scripts/healthcheck-worker.mjs; then exit 0; fi
             sleep 2
           done
           docker logs olenevod-ci
+          docker logs olenevod-worker-ci
           exit 1

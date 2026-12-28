@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCsp } from "../next.config";
+import { buildCsp } from "../next.config.mjs";
 
 describe("Content-Security-Policy (P0-1, P2-14)", () => {
   it("development allows unsafe-eval (React dev/HMR hydration)", () => {
