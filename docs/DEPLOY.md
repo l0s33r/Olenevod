@@ -12,9 +12,9 @@ A Linux host under the seller's authorized control, Docker Engine with Compose v
    ```
 
    Open `.env` on the host and store the generated owner password securely. Do not paste it into chat or commit it. The owner email and password are supplied by environment; rotating them requires restart. Lock the environment file to the authorized deployment operator.
-3. Configure HTTPS reverse proxy, then run `./scripts/deploy.sh`. Docker builds the one image and starts web and worker. No outside services are contacted in preview. Check `docker compose ps`, `curl -fs http://127.0.0.1:3000/api/health` and proxy HTTPS.
-4. Restrict preview with password or network access control. Sign in at `/admin`, complete the [launch checklist](FACTS_AND_LAUNCH.md) and review the site. Confirm product cards, real pickup points, order conditions, texts and contacts. Preview will still reject orders.
-5. After owner sign-off, deliberately change `APP_MODE=live` and recreate services: `docker compose up -d --force-recreate --wait`. The app additionally requires the owner launch approval. To pause sales, revoke launch approval in admin or return to `preview`; verify that checkout returns 503. Review any unresolved orders before changing modes.
+3. Configure HTTPS reverse proxy, then run `./scripts/deploy.sh`. Docker builds the one image and starts web and worker. No outside services are contacted until explicitly configured and approved. Check `docker compose ps`, `curl -fs http://127.0.0.1:3000/api/health` and proxy HTTPS.
+4. Sign in at `/admin`, complete the [launch checklist](FACTS_AND_LAUNCH.md) and review the site. Confirm product cards, real pickup points, order conditions, texts and contacts. The production storefront hides unapproved product cards and rejects checkout until the owner approves.
+5. The generated server config already uses `APP_MODE=live`. Confirm launch in Settings and publish the actual cards. Checkout opens immediately without restarting or changing modes. To pause sales revoke launch approval in admin; verify that checkout returns 503. For an existing preview installation, set `APP_MODE=live` once and rerun `./scripts/deploy.sh`; the existing commercial volume is retained.
 
 ## Reverse proxy example (nginx)
 
@@ -39,7 +39,7 @@ Use a conservative global request limit and stricter limits for login, checkout,
 
 | Key | Purpose |
 | --- | --- |
-| APP_MODE | `preview` initially, `live` only after approval. `demo` is local only. |
+| APP_MODE | `live` from first boot. Owner sign-off controls actual orders. Demo/preview are not accepted by deploy.sh. |
 | SITE_URL | Exact public HTTPS origin (no path). |
 | ADMIN_EMAIL / ADMIN_PASSWORD | Bootstrap owner credentials; strong password. |
 | SESSION_SECRET | Random session HMAC secret; rotate to invalidate tokens. |

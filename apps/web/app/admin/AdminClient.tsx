@@ -419,7 +419,7 @@ function ProductEditor({ product, owner, onAct }: { product: Product; owner: boo
       <button className="btn btn-dark mt-3" type="button" onClick={()=>void onAct(()=>apiJson("/api/admin/variants",{method:"POST",body:JSON.stringify({...newVariant,productId:product.id,weightGrams:Number(newVariant.weightGrams),priceRub:Number(newVariant.priceRub)})}),"Фасовка создана")}>Добавить фасовку</button>
     </div>
     <p className="mt-3 text-sm text-ink2">Любое изменение карточки требует повторной проверки. Остатки склада можно менять отдельно.</p>
-    <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn btn-ghost" onClick={() => void save(false)}>Сохранить как черновик</button>{owner && <button type="button" className="btn btn-accent" onClick={() => void save(true)}>Подтвердить данные и опубликовать</button>}</div>
+    <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn btn-ghost" onClick={() => void save(false)}>Сохранить как черновик</button>{owner && <button type="button" className="btn btn-accent" onClick={() => void save(true)}>Подтвердить данные и опубликовать</button>}{product.approvedAt && owner && <button type="button" className="btn btn-ghost" onClick={() => void onAct(() => apiJson("/api/admin/products",{method:"PATCH",body:JSON.stringify({productId:product.id,approve:false})}),"Товар снят с продажи; прежние заказы сохранены")}>Снять с продажи</button>}</div>
   </details>;
 }
 
@@ -492,7 +492,7 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
             <div className="mt-3 space-y-3">
               {([["legalOffer","Проверенная оферта"],["legalPrivacy","Политика конфиденциальности"],["legalConsent","Согласие на обработку данных"],["legalDelivery","Условия доставки и возврата"],["deliveryPolicy","Правила согласования маршрута, упаковки и холодовой цепи"]] as const).map(([key,label]) => <label key={key} className="field-label">{label}<textarea rows={5} className="input" value={form[key] ?? ""} disabled={!isOwner} onChange={(e) => setForm((f) => ({...f,[key]:e.target.value}))}/></label>)}
               <ul className="text-sm space-y-1 text-accent">{data.launchChecklist.map((issue) => <li key={issue}>• {issue}</li>)}</ul>
-              <label className="flex gap-3 text-sm"><input type="checkbox" checked={Boolean(form.launchApproved)} disabled={!isOwner} onChange={(e) => setForm((f) => ({...f,launchApproved:e.target.checked}))}/>Владелец проверил реквизиты, тексты, правила доставки и готовность магазина. В режиме preview приём заказов останется выключен.</label>
+              <label className="flex gap-3 text-sm"><input type="checkbox" checked={Boolean(form.launchApproved)} disabled={!isOwner} onChange={(e) => setForm((f) => ({...f,launchApproved:e.target.checked}))}/>Владелец проверил реквизиты, тексты, правила доставки и готовность магазина. В рабочем режиме после сохранения открывается приём заказов.</label>
             </div>
           </div>
           <div className="border-t border-line pt-4">

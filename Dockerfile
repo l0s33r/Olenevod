@@ -12,7 +12,7 @@ RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 APP_MODE=preview STORE_DATABASE=/app/data/store.sqlite UPLOADS_DIR=/app/data/uploads HOSTNAME=0.0.0.0
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 APP_MODE=live STORE_DATABASE=/app/data/store.sqlite UPLOADS_DIR=/app/data/uploads HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/node_modules /app/node_modules
 COPY --from=build --chown=node:node /app/package.json /app/package.json
 COPY --from=build --chown=node:node /app/apps/web /app/apps/web

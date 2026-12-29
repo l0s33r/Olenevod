@@ -58,14 +58,14 @@ jobs:
       - name: Smoke non-root web and worker with a shared volume
         run: |
           docker volume create olenevod-ci-data
-          docker run -d --name olenevod-ci --security-opt no-new-privileges --cap-drop ALL -v olenevod-ci-data:/app/data -e APP_MODE=demo -p 127.0.0.1:3100:3000 olenevod:ci
+          docker run -d --name olenevod-ci --security-opt no-new-privileges --cap-drop ALL -v olenevod-ci-data:/app/data -e APP_MODE=live -e SITE_URL=https://synthetic.example.ru -e ADMIN_EMAIL=owner@synthetic.example.ru -e ADMIN_PASSWORD=synthetic-ci-owner-not-production -e SESSION_SECRET=ci-only-synthetic-session-secret-0123456789 -e PAYMENT_MODE=cod -p 127.0.0.1:3100:3000 olenevod:ci
           web_ready=0
           for i in $(seq 1 30); do
             if curl -fs http://127.0.0.1:3100/api/health; then web_ready=1; break; fi
             sleep 2
           done
           if [ "$web_ready" != 1 ]; then docker logs olenevod-ci; exit 1; fi
-          docker run -d --name olenevod-worker-ci --security-opt no-new-privileges --cap-drop ALL -v olenevod-ci-data:/app/data -e APP_MODE=demo olenevod:ci node apps/worker/dist/index.js
+          docker run -d --name olenevod-worker-ci --security-opt no-new-privileges --cap-drop ALL -v olenevod-ci-data:/app/data -e APP_MODE=live -e SITE_URL=https://synthetic.example.ru -e ADMIN_EMAIL=owner@synthetic.example.ru -e ADMIN_PASSWORD=synthetic-ci-owner-not-production -e SESSION_SECRET=ci-only-synthetic-session-secret-0123456789 -e PAYMENT_MODE=cod olenevod:ci node apps/worker/dist/index.js
           for i in $(seq 1 20); do
             if docker exec olenevod-worker-ci node /app/scripts/healthcheck-worker.mjs; then exit 0; fi
             sleep 2

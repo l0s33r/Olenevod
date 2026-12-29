@@ -3,6 +3,7 @@ import { validateRuntimeEnvironment, appMode, isCommercialLive, publicationCheck
 import { DEFAULT_SETTINGS, PRODUCTS } from "../src/seed-data.js";
 describe("fail-closed runtime and publication",()=>{
   const env={APP_MODE:"preview",STORE_DATABASE:"./private.sqlite",ADMIN_EMAIL:"owner@example.ru",ADMIN_PASSWORD:"random-secure-password-example",SESSION_SECRET:"a".repeat(64),NEXT_PUBLIC_SITE_URL:"https://store.example.ru"};
+  it("defaults to live in production",()=>{expect(appMode({NODE_ENV:"production"})).toBe("live");expect(()=>validateRuntimeEnvironment({NODE_ENV:"production"})).toThrow("Unsafe runtime configuration");});
   it("rejects demo defaults and partial payment credentials in commercial mode",()=>{
     expect(()=>validateRuntimeEnvironment({APP_MODE:"live"})).toThrow("Unsafe runtime configuration");
     expect(()=>validateRuntimeEnvironment({...env,YOOKASSA_SHOP_ID:"test"})).toThrow("configured together");

@@ -4,6 +4,8 @@
 
 # OLENEVOD
 
+[English](README.md) · [Русский](README.ru.md)
+
 ### A northern food storefront, built around verified products.
 
 <img src="apps/web/public/concept/hero.webp" width="800" alt="Conceptual illustration of a venison cut on stone" />
@@ -16,38 +18,24 @@ Olenevod is a single-host commerce application for the Vorkuta-based agricultura
 
 > **Important:** the supplied assortment, product imagery, prices, composition, nutrition (КБЖУ), pickup points and logistics assumptions are demonstration data, not verified claims about the cooperative. The owner must confirm them before commercial launch. The hero and consistent concept-product photos are original illustrative images, not photographs of actual batches.
 
-## Start locally
+## Production: first boot
 
-Requires Node.js **22.13+** (22 LTS recommended) and npm.
+The server runs the real store from first boot, not a demonstration. It keeps inventory and orders in a persistent volume. An owner can configure it in the admin console without changing code or flipping environment modes.
+
+On a Linux server with Docker Compose v2, Node.js 22+ (for initial credential generation), and a domain:
 
 ```sh
-npm ci
-cp .env.example .env
-npm run dev
+node scripts/init-production-env.mjs https://your-domain.ru owner@example.ru
+./scripts/deploy.sh
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the storefront or [http://localhost:3000/admin](http://localhost:3000/admin) for the demo console.
+Proxy the actual HTTPS domain to `127.0.0.1:3000`, then sign in at `/admin` using the random password saved in the server's private `.env`. In Settings confirm seller information, real contacts, order and delivery terms, privacy and consent. In Catalog edit the starter items, upload your actual photos, enter verified labels, stock and batch dates, and publish. Use **Снять с продажи** to hide a published item without deleting its historical orders. No restart is needed: confirming the setup in Settings opens checkout, which reserves actual stock and records real orders with manual delivery quotes. Before sign-off, the public catalog shows only published cards; purchases remain closed.
 
-| Local demo account | Password |
-| --- | --- |
-| owner@olenevod.local | change-me-please-123 |
-| manager@olenevod.local | manager-change-me-123 |
+Optional integrations require your own credentials. Manual order payment is available by default, online checkout and Telegram are optional.
 
-These credentials, orders and demo payments are **local-test only**, never for a public deployment. Demo, preview and live databases must be separate.
+## Storefront design screenshots (illustrative fixtures)
 
-## Operating modes
-
-| Mode | Catalog | Orders | External messages and payments |
-| --- | --- | --- | --- |
-| `demo` | Example data, visibly labeled | Simulated | Disabled |
-| `preview` | Owner edits and verifies drafts | Disabled | Disabled |
-| `live` | Confirmed articles only | Enabled **after** owner approval | Explicitly configured; off by default |
-
-Preview and unapproved live pages are excluded from search indexing. This is not an access-control boundary; put preview behind reverse-proxy authentication or an IP allowlist.
-
-## Actual local preview
-
-<img src="docs/screenshots/home-desktop.jpg" width="760" alt="Actual desktop storefront in demo mode" />
+<img src="docs/screenshots/home-desktop.jpg" width="760" alt="Actual desktop storefront with test fixtures" />
 
 [Catalog](docs/screenshots/catalog-desktop.jpg) · [Product detail](docs/screenshots/product-desktop.jpg) · [Mobile](docs/screenshots/home-mobile.jpg)
 
@@ -83,17 +71,7 @@ Preview and unapproved live pages are excluded from search indexing. This is not
 
 One Node image, three entry points, one persistent volume. SQLite is used intentionally instead of the previous disconnected PostgreSQL prototype. It is appropriate for a small single-server deployment, not a distributed multi-writer cluster. See [architecture](docs/ARCHITECTURE.md) for transaction and failure semantics.
 
-## Server deployment
-
-Generate a private configuration on the server, then start the application in preview:
-
-```sh
-node scripts/init-production-env.mjs https://your-domain.ru owner@example.ru
-# Open .env locally on the server; set only tokens you actually intend to use.
-./scripts/deploy.sh
-```
-
-The web container is bound to loopback. Configure HTTPS, proxy authentication while reviewing, backups, legal documents and verified product data before changing `APP_MODE` to `live`. The optional Telegram bot is a separate Compose profile.
+## Deployment and operations
 
 - [Deployment, backup and restore](docs/DEPLOY.md)
 - [Business facts, media and required launch sign-off](docs/FACTS_AND_LAUNCH.md)
@@ -112,7 +90,7 @@ npm run e2e
 npm audit --omit=dev
 ```
 
-CI verifies Node 22 and 24, the browser flows and a container smoke test. Tests exercise cross-process reservation contention, rollback, migration, demo checkout, pricing, expiry, account confirmation and security headers. Passing tests and a clean dependency audit are not a security certification or evidence of real carrier/payment integration.
+CI verifies Node 22 and 24, the browser flows and a container smoke test. Tests exercise cross-process reservation contention, rollback, migration, isolated checkout fixtures and actual production-mode order lifecycle, pricing, expiry, account confirmation and security headers. Passing tests and a clean dependency audit are not a security certification or evidence of real carrier/payment integration.
 
 ## License
 

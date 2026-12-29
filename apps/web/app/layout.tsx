@@ -45,7 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <CartProvider>
           <Header brand={s.brand} />
           {!live && <p className="border-b border-[#c8cfc3] bg-[#e7ecdf] px-4 py-2 text-center text-xs font-medium text-[#29452d]" role="status">
-            {mode === "demo" ? "Демо-режим · тестовый каталог и заказы, без реальной оплаты. Не вводите реальные персональные данные." : "Предварительная витрина · продажи закрыты до проверки владельцем."}
+            {mode === "demo" ? "Демо-режим · тестовый каталог и заказы, без реальной оплаты. Не вводите реальные персональные данные." : "Магазин готовится к открытию. Приём заказов начнётся после подтверждения владельцем."}
           </p>}
           <main id="main-content">{children}</main>
           <Footer />

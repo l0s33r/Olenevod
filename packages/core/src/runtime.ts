@@ -4,7 +4,7 @@ export type AppMode = "demo" | "preview" | "live";
 export type RuntimeEnvironment = Record<string, string | undefined>;
 
 export function appMode(env: RuntimeEnvironment = process.env): AppMode {
-  const raw = env.APP_MODE ?? (env.NODE_ENV === "production" ? "preview" : "demo");
+  const raw = env.APP_MODE ?? (env.NODE_ENV === "production" ? "live" : "demo");
   if (raw !== "demo" && raw !== "preview" && raw !== "live") throw new Error("APP_MODE must be demo, preview or live");
   return raw;
 }

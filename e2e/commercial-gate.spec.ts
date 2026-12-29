@@ -5,14 +5,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-test("isolated preview → approved live: authorization, publication, quote, stock and idempotency", async ({ page }) => {
+test("fresh production → owner-approved live: authorization, publication, quote, stock and idempotency", async ({ page }) => {
   test.setTimeout(120000);
   const dir=mkdtempSync(path.join(tmpdir(),"olenevod-gate-"));
   const port=3198;
   const origin="http://localhost:"+port;
   const email="owner@synthetic.example.ru", password="test-owner-"+randomUUID();
   let child:ChildProcess|undefined;
-  const env={...process.env,APP_MODE:"preview",ADMIN_EMAIL:email,ADMIN_PASSWORD:password,
+  const env={...process.env,APP_MODE:"live",ADMIN_EMAIL:email,ADMIN_PASSWORD:password,
     SESSION_SECRET:randomUUID()+randomUUID(),STORE_DATABASE:path.join(dir,"store.sqlite"),UPLOADS_DIR:path.join(dir,"uploads"),
     SITE_URL:"https://synthetic.example.ru",DEV_CONFIRM_ENABLED:"false",PAYMENT_MODE:"cod",TELEGRAM_BOT_TOKEN:"",
     TELEGRAM_ADMIN_CHAT_ID:"",TELEGRAM_BOT_USERNAME:"",NEXT_PUBLIC_TELEGRAM_BOT_USERNAME:"",YOOKASSA_SHOP_ID:"",YOOKASSA_SECRET_KEY:"",LOCAL_PILOT:"false",TRUST_PROXY:"false"};
@@ -47,7 +47,7 @@ test("isolated preview → approved live: authorization, publication, quote, sto
   }
   const payload={lines:[{variantId:"v1a",qty:1}],customerName:"Synthetic Test",customerPhone:"+79000000000",address:"Москва, тестовый адрес",cityName:"Москва",deliveryProvider:"zones",paymentProvider:"cod",agreePd:true,agreeOffer:true,idempotencyKey:randomUUID()};
   try{
-    await start("preview");
+    await start("live");
     const publicApi=await apiRequest.newContext({baseURL:origin});
     expect((await publicApi.post("/api/orders",{data:payload})).status()).toBe(503);
     expect((await publicApi.post("/api/orders/demo-pay",{data:{token:"testtoken"}})).status()).toBe(403);
@@ -57,7 +57,7 @@ test("isolated preview → approved live: authorization, publication, quote, sto
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content",/noindex/);
     let {context,headers}=await owner();
     let overview=await (await context.get("/api/admin/overview",{headers})).json();
-    expect(overview.mode).toBe("preview");
+    expect(overview.mode).toBe("live");
     expect(overview.commerceEnabled).toBe(false);
     const managerEmail="manager@synthetic.example.ru",managerPassword="test-manager-"+randomUUID();
     expect((await context.post("/api/admin/staff",{headers,data:{email:managerEmail,name:"Synthetic manager",role:"MANAGER",password:managerPassword}})).status()).toBe(201);
@@ -86,7 +86,7 @@ test("isolated preview → approved live: authorization, publication, quote, sto
     const settings={phone:"+79000000000",email:"test@synthetic.example.ru",legalOffer:text,legalPrivacy:text,legalConsent:text,legalDelivery:text,deliveryPolicy:"Synthetic test policy for manual delivery",launchApproved:true};
     const approved=await context.patch("/api/admin/settings",{headers,data:settings});
     expect(approved.status()).toBe(200);
-    expect((await publicApi.post("/api/orders",{data:payload})).status()).toBe(503);
+    expect((await (await context.get("/api/admin/overview",{headers})).json()).commerceEnabled).toBe(true);
     await context.dispose();
     await start("live");
     ({context,headers}=await owner());
@@ -121,6 +121,11 @@ test("isolated preview → approved live: authorization, publication, quote, sto
     expect(await page.getByText("Москва, тестовый адрес",{exact:true}).count()).toBe(0);
     await page.goto(origin+"/track/not-a-real-secret");
     await expect(page.getByRole("heading",{name:"Такой страницы нет"})).toBeVisible();
+    expect((await context.patch("/api/admin/products",{headers,data:{productId:product.id,approve:false}})).status()).toBe(200);
+    await page.goto(origin+"/product/"+product.slug);
+    await expect(page.getByRole("heading",{name:"Такой страницы нет"})).toBeVisible();
+    await page.goto(origin+"/track/"+created.token);
+    await expect(page.getByText(/Статус: Оплачен/)).toBeVisible();
     await context.dispose();await publicApi.dispose();
   }finally{await stop();rmSync(dir,{recursive:true,force:true});}
 });
